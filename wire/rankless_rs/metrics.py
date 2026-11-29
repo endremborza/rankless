@@ -9,6 +9,8 @@ PAPER_SCORE: Final[PaperScore] = {"barScale": 4, "hitMultiple": 1.5, "sfYearMinP
 TOP_N: Final = (("sources", 1000), ("institutions", 2000), ("countries", 2000), ("authors", 20))
 TOPIC_SCORE_SHARE: Final = 0.9
 MAX_SHARED_PAPERS: Final = 251
+MIN_PAGE_PAPERS: Final = 2
+MIN_PAGE_CITATIONS: Final = 2
 SPEC_CORR_RATE: Final = 0.45
 
 

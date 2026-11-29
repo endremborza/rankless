@@ -11,6 +11,7 @@ use crate::{
         a1_entity_mapping::{Countries, Works},
         a2_init_atts::{CountryCodes, CountryCodesThree},
     },
+    metrics::{MIN_PAGE_CITATIONS, MIN_PAGE_PAPERS},
     semantic_ids::{semantify, SemCandidates},
     steps::derive_links3::dec_work_count,
     CiteCountMarker, QuickestBox, QuickestNumbered, ReadFixIter, ReadIter, Stowage,
@@ -141,7 +142,7 @@ where
     {
         let c = cites[i].to_usize();
         let p = wcounts[i];
-        let base = !name.trim().is_empty() && p > 1 && c > 1;
+        let base = !name.trim().is_empty() && p >= MIN_PAGE_PAPERS && c >= MIN_PAGE_CITATIONS;
         let final_filter_val = base && extra_filter(i, c, p);
         filter.push(final_filter_val);
         name_candidates.push(final_filter_val.then(|| name_fn(&name, &ext)));

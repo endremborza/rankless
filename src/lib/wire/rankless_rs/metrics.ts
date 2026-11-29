@@ -4,6 +4,8 @@ export const PAPER_SCORE: PaperScore = { barScale: 4, hitMultiple: 1.5, sfYearMi
 export const TOP_N = [['sources', 1000], ['institutions', 2000], ['countries', 2000], ['authors', 20]] as const;
 export const TOPIC_SCORE_SHARE = 0.9;
 export const MAX_SHARED_PAPERS = 251;
+export const MIN_PAGE_PAPERS = 2;
+export const MIN_PAGE_CITATIONS = 2;
 export const SPEC_CORR_RATE = 0.45;
 
 export type PaperScore = {

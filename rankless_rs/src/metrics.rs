@@ -53,6 +53,13 @@ pub const TOPIC_SCORE_SHARE: f64 = 0.9;
 #[wire]
 pub const MAX_SHARED_PAPERS: u8 = 251;
 
+// An entity gets a page once it has this many papers and this many indexed citations of its own;
+// a pinned author, who skips the author minimums, too.
+#[wire]
+pub const MIN_PAGE_PAPERS: usize = 2;
+#[wire]
+pub const MIN_PAGE_CITATIONS: usize = 2;
+
 // A tree level's specialization baseline blends each entity's own share of the citations with the
 // uniform share, this much of the latter, so a rare entity's expected count is not near zero.
 #[wire]
