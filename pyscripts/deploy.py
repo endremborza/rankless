@@ -63,9 +63,10 @@ MCP_PUBLIC_HOSTS = f"{ALPHA_BACKEND},{LIVE_BACKEND}"
 FE_UPSTREAM = "rankless_frontend"
 BE_UPSTREAM = "rankless_backend"
 
-# Cloudflare fronts www + api, so nginx only sees edge addresses; these are the
-# ranges (cloudflare.com/ips) it trusts to hand over the visitor's address in
-# CF-Connecting-IP. A request from anywhere else keeps its own address.
+# Cloudflare fronts www, so nginx sees edge addresses there; these are the ranges
+# (cloudflare.com/ips) it trusts to hand over the visitor's address in
+# CF-Connecting-IP. A request from anywhere else, such as one to the DNS-only API
+# host, keeps its own address.
 CLOUDFLARE_RANGES = [
     "173.245.48.0/20",
     "103.21.244.0/22",
@@ -259,10 +260,10 @@ def render_nginx_conf(
     fe_cache_dir: str,
     lt_token: str | None = None,
 ) -> str:
-    """The site conf: the frontend and API hosts behind Cloudflare. No block sets an
-    `access_log`, so each inherits ramore's http-level request log (`ramore box`).
-    Visitor addresses come from CF-Connecting-IP, so every
-    per-client zone keys on the visitor rather than the edge. Pages and the API
+    """The site conf: the frontend host behind Cloudflare, the API host DNS-only. No
+    block sets an `access_log`, so each inherits ramore's http-level request log
+    (`ramore box`). Behind the edge, visitor addresses come from CF-Connecting-IP, so
+    every per-client zone keys on the visitor rather than the edge. Pages and the API
     get separate per-client budgets, and page renders are capped in flight
     (globally and per client) so a burst is shed with instant 503s instead of
     queueing into the bun workers and timing out."""
