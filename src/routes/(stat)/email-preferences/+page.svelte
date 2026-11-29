@@ -1,5 +1,9 @@
 <script lang="ts">
 	import EmailPreferences from '$lib/components/EmailPreferences.svelte';
+	import { purposesFor } from '$lib/types/email-consent';
+	import type { PageData } from './$types';
+
+	export let data: PageData;
 </script>
 
 <svelte:head>
@@ -9,7 +13,7 @@
 
 <section>
 	<h1>Email preferences</h1>
-	<EmailPreferences />
+	<EmailPreferences keys={purposesFor(data.listed)} />
 </section>
 
 <style>

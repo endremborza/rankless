@@ -1,12 +1,16 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { EMAIL_PURPOSES, isValidEmail } from '$lib/types/email-consent';
+	import { isValidEmail, purposesShown } from '$lib/types/email-consent';
 	import type { EmailPurposeKey, EmailSettings } from '$lib/types/email-consent';
+
+	export let keys: EmailPurposeKey[];
 
 	let email = '';
 	let address = '';
 	let purposes = new Set<EmailPurposeKey>();
 	let savedPurposes: EmailPurposeKey[] = [];
+	let held: EmailPurposeKey[] = [];
+	$: shown = purposesShown(keys, held);
 	let loaded = false;
 	let status = '';
 	let failed = false;
@@ -20,7 +24,7 @@
 			const settings: EmailSettings = await res.json();
 			email = address = settings.email;
 			purposes = new Set(settings.purposes);
-			savedPurposes = settings.purposes;
+			savedPurposes = held = settings.purposes;
 			loaded = true;
 		} catch {
 			report('Could not load your email settings.', true);
@@ -100,7 +104,7 @@
 
 <fieldset id="email-preferences" class="email-prefs" disabled={!loaded}>
 	<legend>Email me about</legend>
-	{#each EMAIL_PURPOSES as p, i (i)}
+	{#each shown as p, i (i)}
 		<label class="purpose">
 			<input type="checkbox" checked={purposes.has(p.key)} on:change={(e) => toggle(e, p.key)} />
 			{p.label}

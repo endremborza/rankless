@@ -35,6 +35,7 @@
 	import AllWorks from '$lib/components/AllWorks.svelte';
 	import AuthorLedgerPanel from '$lib/components/AuthorLedgerPanel.svelte';
 	import EmailPreferences from '$lib/components/EmailPreferences.svelte';
+	import { purposesFor } from '$lib/types/email-consent';
 	import { createWorksLoader } from '$lib/utils/works-loader';
 	import { createStaleGuard } from '$lib/utils/stale-guard';
 	import { createLedgerClient, type WriteOutcome } from '$lib/utils/ledger-client';
@@ -220,7 +221,7 @@
 		{abstractLoading}
 	/>
 	<ProfileDisclaimer text={data.disclaimer} />
-	{#if data.isOwner}<EmailPreferences />{/if}
+	{#if data.isOwner}<EmailPreferences keys={purposesFor(true)} />{/if}
 </section>
 
 <Toc sections={tocSections} />

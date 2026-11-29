@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { isValidEmail, sanitizePurposes, EMAIL_PURPOSE_KEYS } from './email-consent';
+import {
+	isValidEmail,
+	purposesFor,
+	purposesShown,
+	sanitizePurposes,
+	EMAIL_PURPOSE_KEYS
+} from './email-consent';
 
 describe('isValidEmail', () => {
 	it('accepts a normal address', () => {
@@ -36,5 +42,25 @@ describe('sanitizePurposes', () => {
 	it('normalizes to canonical order regardless of input order', () => {
 		const out = sanitizePurposes([...EMAIL_PURPOSE_KEYS].reverse());
 		expect(out).toEqual(EMAIL_PURPOSE_KEYS);
+	});
+});
+
+describe('purposesFor', () => {
+	it('offers the profile-added notice only without a profile, profile changes only with one', () => {
+		expect(purposesFor(false)).toContain('profile_added');
+		expect(purposesFor(false)).not.toContain('profile_changes');
+		expect(purposesFor(true)).toContain('profile_changes');
+		expect(purposesFor(true)).not.toContain('profile_added');
+	});
+
+	it('leaves out the purposes offered to both when exclusive', () => {
+		expect(purposesFor(false, true)).toEqual(['profile_added']);
+	});
+});
+
+describe('purposesShown', () => {
+	it('shows a held purpose the page does not offer, so it can be unticked', () => {
+		const keys = purposesShown(purposesFor(true), ['profile_added']).map((p) => p.key);
+		expect(keys).toEqual(EMAIL_PURPOSE_KEYS);
 	});
 });
