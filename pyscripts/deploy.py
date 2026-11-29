@@ -110,11 +110,16 @@ BE_URL_VAR = "PUBLIC_BACKEND_URL"
 PUB_URL_VAR = "PUBLIC_ORIGIN"
 MCP_SITE_VAR = "RANKLESS_SITE_URL"
 OA_ROOT_VAR = "OA_ROOT"
-# ORCID login creds + the admin allowlist — read from the deploy host's env and written into
-# the deployed frontend's .env so `$env/dynamic/private` can see them at runtime.
-ORCID_VARS = {
+# ORCID login creds, the admin allowlist and the OpenAlex key — read from the deploy host's env
+# and written into the deployed frontend's .env so `$env/dynamic/private` can see them at runtime.
+FE_PRIVATE_VARS = {
     k: os.environ.get(k)
-    for k in ["ORCID_CLIENT_ID", "ORCID_CLIENT_SECRET", "ADMIN_ORCIDS"]
+    for k in [
+        "ORCID_CLIENT_ID",
+        "ORCID_CLIENT_SECRET",
+        "ADMIN_ORCIDS",
+        "OPENALEX_API_KEY",
+    ]
 }
 
 BIG16 = "c6a.8xlarge"
@@ -1019,7 +1024,9 @@ upstream {BE_UPSTREAM} {{
         be_url = "https://" + self.get_backend_domain(domain)
         origin = f"https://{domain}"
         txt = f"{PUB_URL_VAR}={origin}\n{MCP_SITE_VAR}={origin}\n{BE_URL_VAR}={be_url}\n{OA_ROOT_VAR}={self.data_dir}\n"
-        txt += "\n".join(f"{k}={v}" for k, v in ORCID_VARS.items() if v is not None)
+        txt += "\n".join(
+            f"{k}={v}" for k, v in FE_PRIVATE_VARS.items() if v is not None
+        )
         self.sync_txt(txt, ".env", self.deploy_dir)
 
     def purge_fe_cache(self):

@@ -225,6 +225,7 @@ the only viz dependency).
 | `lib/v_constants.ts` | `VERSION`, `LAST_MOD` build-time info |
 | `lib/types/showcase.ts` | `ShowcaseData` and parts — shape of the baked `homepage-showcase.json` consumed by `FeatureShowcase.svelte` |
 | `lib/types/release-report.ts` | `ReleaseReport` and parts — shape of the baked `release-report.json` (`pyscripts/release_report.py`) rendered at `/release` |
+| `lib/types/not-listed.ts` | `OpenAlexPairing`: the author record OpenAlex pairs a signed-in ORCID iD with, none, or `unknown` (`UNKNOWN_PAIRING`) |
 | `lib/types/review.ts` | Ledger-review types: `WorkRecord`/`OrcidRecord` (enrichment cache), `ReviewVerdict`, `AdminReviewRow`; mirrors `pyscripts/review_ledger.py` |
 
 **Utility modules**

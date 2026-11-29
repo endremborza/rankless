@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { pluckCrossref, pluckOpenAlex, pluckOrcid, pluckOrcidEmail } from './enrich';
+import {
+	pluckCrossref,
+	pluckOpenAlex,
+	pluckOpenAlexAuthor,
+	pluckOrcid,
+	pluckOrcidEmail
+} from './enrich';
 
 const crossrefJson = {
 	message: {
@@ -121,5 +127,24 @@ describe('pluckOrcidEmail', () => {
 		expect(pluckOrcidEmail({ email: [other] })).toBe(other.email);
 		expect(pluckOrcidEmail({ email: [] })).toBe('');
 		expect(pluckOrcidEmail({})).toBe('');
+	});
+});
+
+describe('pluckOpenAlexAuthor', () => {
+	it('reads the paired record, and no id as not knowing', () => {
+		const record = {
+			id: 'https://openalex.org/A1',
+			display_name: 'A. Author',
+			works_count: 13,
+			cited_by_count: 9
+		};
+		expect(pluckOpenAlexAuthor(record)).toEqual({
+			status: 'paired',
+			id: record.id,
+			name: record.display_name,
+			works: record.works_count,
+			citations: record.cited_by_count
+		});
+		expect(pluckOpenAlexAuthor({}).status).toBe('unknown');
 	});
 });

@@ -12,10 +12,13 @@ import type {
 	OrcidRecord,
 	WorkRecord
 } from '$lib/types/review';
+import { UNKNOWN_PAIRING, type OpenAlexPairing } from '$lib/types/not-listed';
 
 const ORCID_WORKS_CAP = 500;
 const ORCID_TITLES_CAP = 50;
 const ORCID_PUBLIC_API = 'https://pub.orcid.org/v3.0';
+const OPENALEX_API = 'https://api.openalex.org';
+const OPENALEX_AUTHOR_FIELDS = 'id,display_name,works_count,cited_by_count';
 const ORCID_ACCEPT = { Accept: 'application/json' };
 
 export type Pair = { source: EnrichmentSource; key: string };
@@ -108,7 +111,31 @@ export function pluckOrcidEmail(json: unknown): string {
 	return (emails.find((e) => e.primary) ?? emails[0])?.email ?? '';
 }
 
+export function pluckOpenAlexAuthor(json: unknown): OpenAlexPairing {
+	const a = json as Record<string, unknown>;
+	if (typeof a.id !== 'string') return UNKNOWN_PAIRING;
+	return {
+		status: 'paired',
+		id: a.id,
+		name: typeof a.display_name === 'string' ? a.display_name : '',
+		works: typeof a.works_count === 'number' ? a.works_count : 0,
+		citations: typeof a.cited_by_count === 'number' ? a.cited_by_count : 0
+	};
+}
+
 // --- fetchers --- //
+
+// The author record OpenAlex pairs an ORCID iD with; throws on a timeout or an error answer.
+export async function fetchOpenAlexPairing(
+	orcid: string,
+	apiKey: string | undefined
+): Promise<OpenAlexPairing> {
+	const json = await getJson(
+		`${OPENALEX_API}/authors/orcid:${orcid}?select=${OPENALEX_AUTHOR_FIELDS}`,
+		apiKey ? { Authorization: `Bearer ${apiKey}` } : {}
+	);
+	return json === 'not_found' ? { status: 'unpaired' } : pluckOpenAlexAuthor(json);
+}
 
 export async function fetchPublicOrcidEmail(orcid: string): Promise<string> {
 	const json = await getJson(`${ORCID_PUBLIC_API}/${orcid}/email`, ORCID_ACCEPT);
@@ -132,7 +159,7 @@ export async function fetchPair(pair: Pair, mailto: string | undefined): Promise
 		case 'openalex': {
 			const suffix = mailto ? `?mailto=${encodeURIComponent(mailto)}` : '';
 			const json = await getJson(
-				`https://api.openalex.org/works/doi:${encodeURIComponent(pair.key)}${suffix}`,
+				`${OPENALEX_API}/works/doi:${encodeURIComponent(pair.key)}${suffix}`,
 				headers
 			);
 			return json === 'not_found'
