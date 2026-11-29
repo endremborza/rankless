@@ -10,6 +10,8 @@ The traffic + performance report on the live site is [ramore](https://github.com
 - **Search and logins:** `[search]` names the name-search route, the bot classifier's search signal; `[login]` names the ORCID OAuth return and the status it answers once the session is set (4xx = a failed callback).
 - **The poster:** `[site] include` publishes `docs/poster/` under the site.
 
+`ramore summary --since <date> [--until <date>]`, run from the repo root, prints one window's figures from the store as JSON: requests, sessions per class, human visitors, the hours of each day the log covers, ORCID logins and the outside referrers that brought human sessions.
+
 ## Runbook: promoting a new live instance (scrub history)
 
 1. `make report-reset` (type `scrub` to confirm; `ARGS="--local-only"` keeps the published site, `ARGS="--yes"` skips the prompt): wipes `reports-v2/` and force-pushes an empty `gh-pages` (CNAME kept).
