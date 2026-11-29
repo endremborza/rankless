@@ -64,12 +64,13 @@
 		return out;
 	}
 
-	afterNavigate(() => {
-		let anchor = page.url.href.split('#')[1];
-		if (anchor) {
-			selectedId = anchor;
-		}
-	});
+	// A link to a hash on this page changes only the hash, which fires `hashchange` and no navigation.
+	function openAnchor() {
+		const anchor = page.url.hash.slice(1);
+		if (anchor) selectedId = anchor;
+	}
+
+	afterNavigate(openAnchor);
 
 	const uLogos = [cclLogo, corvLogo, tseLogo];
 
@@ -308,7 +309,7 @@
 	<meta name="twitter:image" content={ogImage} />
 	{@html fullLd}
 </svelte:head>
-<svelte:window bind:scrollY />
+<svelte:window bind:scrollY on:hashchange={openAnchor} />
 
 <section class="hero">
 	<div class="container hero-inner">
