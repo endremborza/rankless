@@ -2,6 +2,7 @@ import type { AuthorSubject, WorkSubject } from '$lib/wire/rankless_rs/user_ledg
 import { BE_URL } from '$lib/constants';
 import { canonicalDoi } from '$lib/utils/identifiers';
 import { readManifest } from './manifest';
+import type { SessionUserData } from './session';
 import type { ResolveAuthorResp, ResolveWorkResp } from '$lib/wire/rankless_server/responses';
 
 export class ResolveError extends Error {
@@ -102,20 +103,43 @@ export async function resolveAuthorSubject(input: {
 
 export type OrcidProfile = { name: string; semanticId: string };
 
+// The profile the backend serves for an ORCID iD: `null` when it has none, `undefined` when it
+// cannot be reached or answers an error.
+export async function fetchOrcidProfile(
+	orcid: string,
+	fetchFn: typeof fetch = fetch
+): Promise<OrcidProfile | null | undefined> {
+	try {
+		const resp = await fetchFn(`${BE_URL}/orcid/${encodeURIComponent(orcid)}`);
+		if (!resp.ok) return undefined;
+		const r = (await resp.json()) as Partial<OrcidProfile> | null;
+		return r && { name: r.name ?? '', semanticId: r.semanticId ?? '' };
+	} catch {
+		return undefined;
+	}
+}
+
+// The semantic id of the profile a signed-in user owns: the one cached at sign-in, else the
+// backend's answer now, since a release can add a profile mid-session; `null` for none,
+// `undefined` when the backend cannot say.
+export async function ownProfileId(
+	user: SessionUserData,
+	fetchFn: typeof fetch = fetch
+): Promise<string | null | undefined> {
+	if (user.semanticId) return user.semanticId;
+	const profile = await fetchOrcidProfile(user.orcid, fetchFn);
+	return profile && profile.semanticId;
+}
+
+// An ORCID iD the backend cannot answer for is left out, so the caller retries it later.
 export async function resolveOrcidProfiles(
 	orcids: Iterable<string>
 ): Promise<Map<string, OrcidProfile>> {
 	const out = new Map<string, OrcidProfile>();
 	await Promise.all(
 		[...orcids].map(async (orcid) => {
-			try {
-				const resp = await fetch(`${BE_URL}/orcid/${encodeURIComponent(orcid)}`);
-				if (resp.status !== 200) return;
-				const r = (await resp.json()) as { name?: string; semanticId?: string } | null;
-				out.set(orcid, { name: r?.name ?? '', semanticId: r?.semanticId ?? '' });
-			} catch {
-				// backend unreachable — omit so the caller retries later.
-			}
+			const profile = await fetchOrcidProfile(orcid);
+			if (profile !== undefined) out.set(orcid, profile ?? { name: '', semanticId: '' });
 		})
 	);
 	return out;

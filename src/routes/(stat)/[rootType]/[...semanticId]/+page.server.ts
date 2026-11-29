@@ -7,7 +7,6 @@ import {
 	type PaperOut,
 	type PaperSetResp,
 	type PostAttRelatedEntity,
-	type SearchResult,
 	type ViewResult
 } from '$lib/wire/rankless_server/responses';
 import type { EntityAttsForLinks, TreeResponse } from '$lib/wire/rankless_trees/io';
@@ -19,6 +18,7 @@ import { BE_URL, REL_TYPES, ROOT_TYPES } from '$lib/constants';
 import { countedName, pluralize, SEMANTIC_CONF } from '$lib/text-format-util';
 import { getExternalUrl, semIdResolver } from '$lib/route-functions';
 import { LedgerDb } from '$lib/server/db';
+import { ownProfileId } from '$lib/server/id_resolver';
 import { readManifest, EMPTY_MANIFEST } from '$lib/server/manifest';
 import { activeDisclaimer } from '$lib/server/disclaimers';
 import { movedSemanticId } from '$lib/server/moved-semantic-ids';
@@ -133,20 +133,8 @@ export const load: PageServerLoad = async ({ params, url, locals, fetch }) => {
 
 		let authorOrcid: string | null = null;
 		if (locals.user) {
-			if (locals.user.semanticId) {
-				isOwner = locals.user.semanticId === semanticId;
-				if (isOwner) authorOrcid = locals.user.orcid;
-			} else {
-				try {
-					const orcidResp: SearchResult = await fetch(`${BE_URL}/orcid/${locals.user.orcid}`).then(
-						(r) => r.json()
-					);
-					isOwner = orcidResp.semanticId === semanticId;
-					if (isOwner) authorOrcid = locals.user.orcid;
-				} catch {
-					// ORCID lookup failed — not an owner
-				}
-			}
+			isOwner = (await ownProfileId(locals.user, fetch)) === semanticId;
+			if (isOwner) authorOrcid = locals.user.orcid;
 		}
 		if (!authorOrcid) {
 			try {
