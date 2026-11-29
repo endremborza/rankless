@@ -1,4 +1,4 @@
-import type { WorkScreen } from './wire/rankless_rs/metrics';
+import { MIN_PAGE_CITATIONS, MIN_PAGE_PAPERS, type WorkScreen } from './wire/rankless_rs/metrics';
 import type { SearchResult } from './wire/rankless_server/responses';
 import type { RootType } from './tree-types';
 import { clip } from './utils/cards';
@@ -32,6 +32,29 @@ export function workScreenPhrase(screen: WorkScreen): string {
 // What a paper with more authors than a team counts for, read out from the served work screen.
 export function teamLimitPhrase(screen: WorkScreen): string {
 	return `A paper with more than ${screen.teamLimit} authors is on each of its authors' records in full; an institution is credited with it only when at least 1 in ${screen.teamLimit} of its authors is affiliated there, and it creates no co-author links.`;
+}
+
+export const NOT_LISTED_QUESTION = "I'm not on Rankless. How can I be?";
+
+// How a researcher the data filter leaves out gets a profile: every ORCID iD that signs in is kept
+// in each release built after it, whatever the author minimums; the FAQ and /not-listed show it.
+export function notListedAnswer(screen: WorkScreen): string {
+	return `
+		Sign in with your ORCID iD. Everyone who has signed in is kept in every data release we build
+		afterwards, whatever the author minimums of the <a href="/#data-filter">data filter</a>, so the
+		next release adds your profile as long as
+		<ul>
+			<li>OpenAlex pairs your ORCID iD with your author record, since that is how we find you.
+			OpenAlex takes the iD from your papers' metadata, so a record can lack it;
+			<a href="https://help.openalex.org/how-to/fixing-authors/" target="_blank">OpenAlex's guide</a>
+			shows how to claim your record and set it. A fix there reaches us with the next OpenAlex
+			snapshot.</li>
+			<li>your record holds at least ${pluralize('paper', MIN_PAGE_PAPERS)} published
+			${screen.firstYear}–${screen.finalYear} and ${pluralize('indexed citation', MIN_PAGE_CITATIONS)},
+			which every page needs.</li>
+		</ul>
+		Signed in without a profile, you can ask us to email you once a release adds it.
+	`;
 }
 
 export function singularize(word: string) {

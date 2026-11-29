@@ -215,6 +215,10 @@
 				on our server and expires after {SESSION_TTL_DAYS} days;
 			</li>
 			<li>record that your ORCID iD has signed in, so we can link you to the profile you own;</li>
+			<li>
+				if the current release holds no profile of yours, look your ORCID iD up in OpenAlex's public
+				API, to tell you whether OpenAlex pairs it with your author record;
+			</li>
 			<li>attribute the corrections you make to your name on the public ledger described below.</li>
 		</ul>
 		<p>
@@ -224,8 +228,9 @@
 
 		<h3>Email updates</h3>
 		<p>
-			Rankless emails you only if you ask it to. Signed in, you can tick, on your own profile or on
-			the <a href="/email-preferences">email preferences</a> page, which emails you want:
+			Rankless emails you only if you ask it to. Signed in, you can tick, on your own profile, on
+			the page you see after signing in while you have none, or on the
+			<a href="/email-preferences">email preferences</a> page, which emails you want:
 		</p>
 		<ul>
 			{#each EMAIL_PURPOSES as p, i (i)}<li>“{p.label}”</li>{/each}

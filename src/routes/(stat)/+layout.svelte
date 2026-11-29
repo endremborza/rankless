@@ -185,13 +185,11 @@
 					</button>
 					{#if userMenuOpen}
 						<div class="dropdown-menu user-menu" transition:slide={{ duration: 150, axis: 'y' }}>
-							{#if data.user.semanticId}
-								<a
-									class="dropdown-item"
-									href="/authors/{data.user.semanticId}"
-									on:click={() => (userMenuOpen = false)}>My Profile</a
-								>
-							{/if}
+							<a
+								class="dropdown-item"
+								href={data.user.semanticId ? `/authors/${data.user.semanticId}` : '/not-listed'}
+								on:click={() => (userMenuOpen = false)}>My Profile</a
+							>
 							<a
 								class="dropdown-item"
 								href="/email-preferences"

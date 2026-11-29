@@ -1,6 +1,7 @@
 import { ORCID_CLIENT_ID, ORCID_CLIENT_SECRET } from '$env/static/private';
-import { ORCID_TOKEN_URL, ORCID_REDIRECT_URI, BE_URL } from '$lib/constants';
+import { ORCID_TOKEN_URL, ORCID_REDIRECT_URI } from '$lib/constants';
 import type { RequestHandler } from '@sveltejs/kit';
+import { fetchOrcidProfile } from '$lib/server/id_resolver';
 import { setSession, consumeOauthState } from '$lib/server/session';
 import { LedgerDb, UserDb } from '$lib/server/db';
 
@@ -44,19 +45,15 @@ export const GET: RequestHandler = async (event) => {
 		return new Response('Invalid token response', { status: 400 });
 	}
 
-	// Cache semanticId at login time so every page load doesn't need a BE lookup
-	let semanticId: string | undefined;
-	try {
-		const profile = await fetch(`${BE_URL}/orcid/${data.orcid}`).then((r) =>
-			r.ok ? r.json() : null
-		);
-		semanticId = profile?.semanticId;
-	} catch {
-		// Non-critical — "My Profile" link will be absent until next login
-	}
+	// Cache semanticId at login time so every page load doesn't need a BE lookup; a sign-in the
+	// backend has no profile for lands on /not-listed first.
+	const profile = await fetchOrcidProfile(data.orcid);
+	const unlisted = profile === null;
+	const semanticId = profile?.semanticId;
 
 	const sessionData = { orcid: data.orcid, name: data.name || 'ORCID User', semanticId };
 	LedgerDb.pinOwner(data.orcid);
 	UserDb.recordLogin(sessionData);
-	return setSession(event, sessionData, redirectTo);
+	const landing = unlisted ? `/not-listed?returnTo=${encodeURIComponent(redirectTo)}` : redirectTo;
+	return setSession(event, sessionData, landing);
 };

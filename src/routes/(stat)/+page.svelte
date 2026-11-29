@@ -37,6 +37,8 @@
 	import TreeSvg from '$lib/components/TreeSvg.svelte';
 	import { resultsHidden } from '$lib/stores';
 	import {
+		NOT_LISTED_QUESTION,
+		notListedAnswer,
 		pluralize,
 		prettifyRoot,
 		teamLimitPhrase,
@@ -174,6 +176,11 @@
 			many people's works rather than one author. A researcher who claims
 			their profile keeps their own works through the type and citation screens.
 		`
+		},
+		{
+			question: NOT_LISTED_QUESTION,
+			id: 'not-listed',
+			answer: notListedAnswer(screen)
 		},
 		{
 			question: 'How do you assign papers and journals to subject categories?',
