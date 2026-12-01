@@ -100,6 +100,13 @@
 	--color-ok: #0a7d28;
 	--color-warn: #b06a00;
 	--color-err: #b00020;
+
+	/* Categorical series colours, in order, for lines told apart by colour alone. */
+	--color-series-0: #257de0;
+	--color-series-1: #f47230;
+	--color-series-2: #00b894;
+	--color-series-3: #f2a600;
+	--color-series-4: #ee7fac;
 }
 
 :global(body.no-scroll) {
@@ -128,6 +135,12 @@
 		--color-ok: #45c46a;
 		--color-warn: #e0a63a;
 		--color-err: var(--color-theme-red);
+
+		--color-series-0: #338ced;
+		--color-series-1: #e76624;
+		--color-series-2: #00a888;
+		--color-series-3: #d28e05;
+		--color-series-4: #e24d8b;
 	}
 }
 

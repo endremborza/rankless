@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { countGrid, niceTicks } from './year-ticks';
+import { countGrid, niceTicks, spacedYearStep } from './year-ticks';
 
 describe('niceTicks', () => {
 	it('gives round values strictly inside (0, max)', () => {
@@ -17,5 +17,13 @@ describe('countGrid', () => {
 			{ v: 2e6, label: '2M' }
 		]);
 		expect(countGrid(1.5, 200, 15)).toEqual([{ v: 1, label: '1' }]);
+	});
+});
+
+describe('spacedYearStep', () => {
+	it('takes the finest step whose labels keep apart, short ones packing closer', () => {
+		expect(spacedYearStep(25, 7.5, 2017)).toBe(2);
+		expect(spacedYearStep(6, 7.5, 1951)).toBe(10);
+		expect(spacedYearStep(0.5, 7.5, 1951)).toBe(20);
 	});
 });

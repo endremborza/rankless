@@ -1,4 +1,7 @@
-import { formatNumber } from '$lib/text-format-util';
+import { formatNumber, shortYear } from '$lib/text-format-util';
+
+const YEAR_LABEL_STEPS = [2, 5, 10, 20];
+const YEAR_LABEL_GAP_CHARS = 2;
 
 // Round gridline values strictly inside (0, max) so bars can be gauged against them.
 export function niceTicks(max: number, target = 3): number[] {
@@ -27,4 +30,17 @@ export function countGrid(max: number, px: number, textPx: number): { v: number;
 // The calendar years of an `n`-long yearly series ending at `end`.
 export function seriesYears(n: number, end: number): number[] {
 	return Array.from({ length: n }, (_, i) => end - (n - 1) + i);
+}
+
+// The finest step whose labels keep apart at `pxPerYear`, each as wide as `year`'s label at `charPx`
+// a glyph, with `YEAR_LABEL_GAP_CHARS` between.
+export function spacedYearStep(pxPerYear: number, charPx: number, year: number): number {
+	const fits = (st: number) =>
+		st * pxPerYear >= (yearLabel(year, st).length + YEAR_LABEL_GAP_CHARS) * charPx;
+	return YEAR_LABEL_STEPS.find(fits) ?? YEAR_LABEL_STEPS.at(-1)!;
+}
+
+// Sparse labels have room for the whole year, which a span of several decades needs.
+export function yearLabel(y: number, step: number): string {
+	return step > YEAR_LABEL_STEPS[0] ? String(y) : shortYear(y);
 }

@@ -6,6 +6,7 @@
 		type LadderResp,
 		type PaperOut,
 		type PaperSetResp,
+		type TimelineResp,
 		type ViewResult
 	} from '$lib/wire/rankless_server/responses';
 	import type { AttributeLabels, EntityAttsForLinks } from '$lib/wire/rankless_trees/io';
@@ -64,6 +65,7 @@
 		hits: PaperSetResp | null;
 		peersData: EntityPeersResp | null;
 		ladder: LadderResp | null;
+		timeline: TimelineResp | null;
 		initialPapers: PaperOut[];
 		initialEntityAtts: EntityAttsForLinks;
 		initialDiscAuthorNames: Record<string, string>;
@@ -215,6 +217,7 @@
 		semanticId={data.conf.semanticId}
 		peersData={data.peersData}
 		ladder={data.ladder}
+		timeline={data.timeline}
 		citeText={data.citeText}
 		hitPaperCount={authoredHitPapers.length}
 		abstract={hitPaperAbstract}

@@ -7,6 +7,7 @@ import {
 	type PaperOut,
 	type PaperSetResp,
 	type PostAttRelatedEntity,
+	type TimelineResp,
 	type ViewResult
 } from '$lib/wire/rankless_server/responses';
 import type { EntityAttsForLinks, TreeResponse } from '$lib/wire/rankless_trees/io';
@@ -162,7 +163,17 @@ export const load: PageServerLoad = async ({ params, url, locals, fetch }) => {
 		}
 	}
 
-	const [peersData, ladder] = await Promise.all([peersPromise, ladderPromise]);
+	// The backend answers null for a root type without a timeline.
+	const timelinePromise: Promise<TimelineResp | null> = fetch(
+		`${BE_URL}/timeline/${rootType}/${tf.encodeSemanticId(semanticId)}`
+	)
+		.then((r) => (r.ok ? r.json() : null))
+		.catch(() => null);
+	const [peersData, ladder, timeline] = await Promise.all([
+		peersPromise,
+		ladderPromise,
+		timelinePromise
+	]);
 
 	if (view) {
 		return {
@@ -182,6 +193,7 @@ export const load: PageServerLoad = async ({ params, url, locals, fetch }) => {
 			hits,
 			peersData,
 			ladder,
+			timeline,
 			initialPapers,
 			initialEntityAtts,
 			initialDiscAuthorNames,

@@ -3,6 +3,7 @@
 		METHODOLOGY,
 		type EntityPeersResp,
 		type LadderResp,
+		type TimelineResp,
 		type ViewResult
 	} from '$lib/wire/rankless_server/responses';
 	import type * as tt from '$lib/tree-types';
@@ -15,6 +16,7 @@
 	} from '$lib/hero-config';
 	import { STANDING_MIN_TIER } from '$lib/peers-utils';
 	import YearTicks from '$lib/components/YearTicks.svelte';
+	import TimelineChart from '$lib/components/TimelineChart.svelte';
 	import IndexedCitationLink from '$lib/components/IndexedCitationLink.svelte';
 	import HeroFieldBlocks from '$lib/components/HeroFieldBlocks.svelte';
 
@@ -23,6 +25,8 @@
 	export let semanticId: string;
 	export let peersData: EntityPeersResp | null = null;
 	export let ladder: LadderResp | null = null;
+	// A timeline root's years, shown in place of the last decade's counts.
+	export let timeline: TimelineResp | null = null;
 	export let citeText = '';
 	export let hitPaperCount = 0;
 	export let abstract: string | null = null;
@@ -124,17 +128,21 @@
 		{/if}
 
 		<div class="era">
-			<h2>In The Last Decade</h2>
-			<div class="era-chart" bind:clientHeight={ticksHeight} bind:clientWidth={ticksWidth}>
-				<YearTicks
-					bottomStacks={view.yearlyPapers}
-					topStacks={view.yearlyCites}
-					fullHeight={ticksHeight}
-					fullWidth={ticksWidth}
-					showBottom={!isHitPaper}
-					end={METHODOLOGY.yearlyCounts[1]}
-				/>
-			</div>
+			{#if timeline}
+				<TimelineChart {timeline} />
+			{:else}
+				<h2>In The Last Decade</h2>
+				<div class="era-chart" bind:clientHeight={ticksHeight} bind:clientWidth={ticksWidth}>
+					<YearTicks
+						bottomStacks={view.yearlyPapers}
+						topStacks={view.yearlyCites}
+						fullHeight={ticksHeight}
+						fullWidth={ticksWidth}
+						showBottom={!isHitPaper}
+						end={METHODOLOGY.yearlyCounts[1]}
+					/>
+				</div>
+			{/if}
 			{#if isHitPaper}
 				<a
 					class="dag-link"
