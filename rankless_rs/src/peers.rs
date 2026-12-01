@@ -1,8 +1,4 @@
-use std::{
-    cmp::{Ordering, Reverse},
-    ops::RangeInclusive,
-    sync::Arc,
-};
+use std::{cmp::Reverse, ops::RangeInclusive, sync::Arc};
 
 use kd_tree::{KdPoint, KdTree};
 use nalgebra::{DMatrix, SymmetricEigen};
@@ -30,7 +26,9 @@ pub struct PartitionedTrees<const D: usize>
 where
     Embed<D>: KdPoint,
 {
-    partition_len: usize,
+    // The first position of each partition, ascending, and the pool each belongs to.
+    starts: Vec<usize>,
+    pools: Vec<usize>,
     trees: Box<[KdTree<Embed<D>>]>,
 }
 
@@ -67,6 +65,11 @@ pub trait PeerCalculator {
     const N_CANDIDATES: usize;
     const N_PARTITIONS: usize = 1;
     fn get_embedding_basis(&self) -> Box<[Self::EmbBasis]>;
+    /// Candidates come only from entities of the query's pool (e.g. its country); every pool is
+    /// cut by size into `N_PARTITIONS`. Default: one pool.
+    fn pool_key(&self, _ind: usize) -> usize {
+        0
+    }
     /// The part of a candidate's distance from `ind` that the pair alone decides.
     fn pair_distance(&self, ind: usize, candidate: usize) -> f64;
     /// The distance of each candidate from `ind`, in the candidates' order. The whole set comes at
@@ -168,53 +171,60 @@ where
     Embed<D>: KdPoint,
     <Embed<D> as KdPoint>::Scalar: FloatCore,
 {
-    /// `filtered_entries` in partition order; partition `p` holds the entries at positions
-    /// `p * partition_len..(p + 1) * partition_len`, so entries tied on the order value can sit in
-    /// different partitions.
+    /// `filtered_entries` as (pool, order value, entity), sorted; each pool's run is cut into
+    /// `n_partitions` partitions of equal length by position, so entries tied on the order value
+    /// can sit in different partitions.
     fn new<T>(
         ndim_order_base: &[[f32; D]],
         n_partitions: usize,
-        filtered_entries: &[(T, usize)],
+        filtered_entries: &[(usize, T, usize)],
     ) -> Self {
-        let partition_len = filtered_entries.len().div_ceil(n_partitions).max(1);
-        let trees = filtered_entries
-            .chunks(partition_len)
-            .map(|part| {
-                KdTree::build_by_ordered_float(
+        let (mut starts, mut pools, mut trees) = (Vec::new(), Vec::new(), Vec::new());
+        let mut at = 0;
+        for pool in filtered_entries.chunk_by(|a, b| a.0 == b.0) {
+            for part in pool.chunks(pool.len().div_ceil(n_partitions)) {
+                starts.push(at);
+                pools.push(part[0].0);
+                at += part.len();
+                trees.push(KdTree::build_by_ordered_float(
                     part.iter()
-                        .map(|&(_, i)| Embed {
+                        .map(|&(_, _, i)| Embed {
                             coords: ndim_order_base[i],
                             eid: i,
                         })
                         .collect(),
-                )
-            })
-            .collect();
+                ));
+            }
+        }
         Self {
-            partition_len,
-            trees,
+            starts,
+            pools,
+            trees: trees.into(),
         }
     }
 
     /// The `n` points nearest to `embed`, itself left out, in `searched_partitions(pos)`.
     fn query(&self, pos: usize, embed: Embed<D>, n: usize) -> Vec<usize> {
-        let mut hits: Vec<(<Embed<D> as KdPoint>::Scalar, usize)> = Vec::new();
-        for tree in &self.trees[self.searched_partitions(pos)] {
-            for hit in tree.nearests(&embed, n) {
-                let cid = hit.item.eid;
-                if cid != embed.eid {
-                    hits.push((hit.squared_distance, cid));
-                }
-            }
-        }
-        hits.sort_unstable_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(Ordering::Equal));
+        let mut hits: Vec<(f32, usize)> = self.trees[self.searched_partitions(pos)]
+            .iter()
+            .flat_map(|tree| kd_nearests(tree.items(), &embed, n + 1))
+            .filter(|&(_, cid)| cid != embed.eid)
+            .collect();
+        hits.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
         hits.into_iter().take(n).map(|(_, i)| i).collect()
     }
 
-    /// The partition of the entry at `pos` and the one on either side.
+    /// The partition of the entry at `pos` and the one on either side within its pool.
     fn searched_partitions(&self, pos: usize) -> RangeInclusive<usize> {
-        let part = pos / self.partition_len;
-        part.saturating_sub(1)..=(part + 1).min(self.trees.len() - 1)
+        let part = self.starts.partition_point(|&s| s <= pos) - 1;
+        let pooled = |q: usize| self.pools.get(q) == Some(&self.pools[part]);
+        let lo = if part > 0 && pooled(part - 1) {
+            part - 1
+        } else {
+            part
+        };
+        let hi = if pooled(part + 1) { part + 1 } else { part };
+        lo..=hi
     }
 }
 
@@ -283,6 +293,7 @@ pub(crate) fn compute_pca<const IN_DIM: usize, const OUT_DIM: usize>(
     chunked_project(arrs, &filter_conf, Arc::new(pca_comps), scale).into_boxed_slice()
 }
 
+/// Stores every filtered entity's `N_PEERS` nearest as its peers.
 pub fn compute_peers<const D: usize, const N_PEERS: usize, C, ST>(
     stowage: &Stowage,
     calculator: &C,
@@ -295,15 +306,31 @@ pub fn compute_peers<const D: usize, const N_PEERS: usize, C, ST>(
     <Embed<D> as KdPoint>::Scalar: FloatCore,
     <Embed<D> as KdPoint>::Dim: Sync,
 {
-    let mut filtered_entries: Vec<(ST, usize)> = order_basis
+    let peers = nearest_peers::<D, N_PEERS, C, ST>(calculator, filter, order_basis);
+    stowage.ditf::<PeerMarker, C::E, _>(peers, "peers");
+}
+
+/// Every filtered entity's `N_PEERS` nearest by `calculator`, the default id for one outside the
+/// filter; `order_basis` orders the size partitions.
+pub fn nearest_peers<const D: usize, const N_PEERS: usize, C, ST>(
+    calculator: &C,
+    filter: &[bool],
+    order_basis: &[ST],
+) -> Vec<[NET<C::E>; N_PEERS]>
+where
+    C: PeerCalculator<EmbBasis = [f32; D]> + Sync,
+    ST: Ord + Copy + Sync,
+    Embed<D>: KdPoint,
+    <Embed<D> as KdPoint>::Scalar: FloatCore,
+    <Embed<D> as KdPoint>::Dim: Sync,
+{
+    let mut filtered_entries: Vec<(usize, ST, usize)> = order_basis
         .iter()
         .enumerate()
         .filter(|(i, _)| filter[*i])
-        .map(|(i, v)| (*v, i))
+        .map(|(i, v)| (calculator.pool_key(i), *v, i))
         .collect();
-    if C::N_PARTITIONS > 1 {
-        filtered_entries.sort_unstable();
-    }
+    filtered_entries.sort_unstable();
     let ndim_order_base = calculator.get_embedding_basis();
     let parted_trees = PartitionedTrees::new(&ndim_order_base, C::N_PARTITIONS, &filtered_entries);
 
@@ -320,7 +347,7 @@ pub fn compute_peers<const D: usize, const N_PEERS: usize, C, ST>(
                     slice
                         .iter()
                         .enumerate()
-                        .map(|(j, &(_, dm_id))| {
+                        .map(|(j, &(_, _, dm_id))| {
                             let embed = Embed {
                                 coords: ndim_order_base[dm_id],
                                 eid: dm_id,
@@ -361,7 +388,30 @@ pub fn compute_peers<const D: usize, const N_PEERS: usize, C, ST>(
         <C::E as dmove::Entity>::NAME,
         t1.elapsed()
     );
-    stowage.ditf::<PeerMarker, C::E, _>(peers_out, "peers");
+    peers_out
+}
+
+/// Each entity's `N_PEERS` nearest by `pair_distance` among its own candidates, a row padded with
+/// 0: a re-ranking of a stored candidate list where a search would reach too far.
+pub fn nearest_among<C, const N_CANDS: usize, const N_PEERS: usize>(
+    calculator: &C,
+    candidates: &[[NET<C::E>; N_CANDS]],
+) -> Vec<[NET<C::E>; N_PEERS]>
+where
+    C: PeerCalculator,
+{
+    candidates
+        .iter()
+        .enumerate()
+        .map(|(i, row)| {
+            let dists = row
+                .iter()
+                .map(|c| c.to_usize())
+                .filter(|&c| c != 0)
+                .map(|c| (calculator.pair_distance(i, c), c));
+            pick_nearest_peers::<C::E, N_PEERS, _>(dists)
+        })
+        .collect()
 }
 
 pub fn sf_log_dist<const N: usize>(
@@ -433,6 +483,45 @@ where
         arr[k] = NET::<E>::from_usize(cid);
     }
     arr
+}
+
+// The `n` points of a KD-ordered slice (each split at its middle item, the axes in turn) nearest to
+// `q`, nearest first, with their squared distances. `kd_tree`'s own `nearests` skips the far side of
+// a split before it holds `n` points, so it can return fewer of them, and farther ones.
+fn kd_nearests<const D: usize>(kd: &[Embed<D>], q: &Embed<D>, n: usize) -> Vec<(f32, usize)> {
+    fn recurse<const D: usize>(
+        kd: &[Embed<D>],
+        q: &Embed<D>,
+        axis: usize,
+        n: usize,
+        out: &mut Vec<(f32, usize)>,
+    ) {
+        let mid = kd.len() / 2;
+        let item = &kd[mid];
+        let d: f32 = (0..D).map(|k| (q.coords[k] - item.coords[k]).powi(2)).sum();
+        if out.len() < n || d < out[n - 1].0 {
+            out.truncate(n - 1);
+            out.insert(out.partition_point(|&(od, _)| od <= d), (d, item.eid));
+        }
+        let diff = q.coords[axis] - item.coords[axis];
+        let (near, far) = if diff < 0.0 {
+            (&kd[..mid], &kd[mid + 1..])
+        } else {
+            (&kd[mid + 1..], &kd[..mid])
+        };
+        let next = (axis + 1) % D;
+        if !near.is_empty() {
+            recurse(near, q, next, n, out);
+        }
+        if !far.is_empty() && (out.len() < n || diff * diff < out[n - 1].0) {
+            recurse(far, q, next, n, out);
+        }
+    }
+    let mut out = Vec::with_capacity(n);
+    if n > 0 && !kd.is_empty() {
+        recurse(kd, q, 0, n, &mut out);
+    }
+    out
 }
 
 fn top_k_by_score<const K: usize, const D: usize>(arr: &[u32; D], denom: &[f64; D]) -> [usize; K] {
@@ -619,13 +708,60 @@ mod tests {
     #[test]
     fn a_query_reads_its_own_partition_and_its_neighbours() {
         // Work counts tied across both partition edges.
-        let entries: Vec<(u32, usize)> = (0..12).map(|i| (i as u32 / 8, i)).collect();
+        let entries: Vec<(usize, u32, usize)> = (0..12).map(|i| (0, i as u32 / 8, i)).collect();
         let basis: Vec<[f32; 1]> = (0..12).map(|i| [i as f32]).collect();
         let trees = PartitionedTrees::new(&basis, 4, &entries);
         assert_eq!(trees.searched_partitions(0), 0..=1);
         assert_eq!(trees.searched_partitions(4), 0..=2);
         assert_eq!(trees.searched_partitions(7), 1..=3);
         assert_eq!(trees.searched_partitions(11), 2..=3);
+    }
+
+    #[test]
+    fn kd_nearests_agree_with_brute_force() {
+        let point = |i: usize| Embed {
+            coords: [((i * 7) % 11) as f32, ((i * 5) % 13) as f32 * 0.7],
+            eid: i,
+        };
+        let points: Vec<Embed<2>> = (0..23).map(point).collect();
+        let tree = KdTree::build_by_ordered_float((0..23).map(point).collect());
+        let q = Embed {
+            coords: [4.3, 2.9],
+            eid: usize::MAX,
+        };
+        let dist = |p: &Embed<2>| {
+            (0..2)
+                .map(|k| (q.coords[k] - p.coords[k]).powi(2))
+                .sum::<f32>()
+        };
+        let mut brute: Vec<f32> = points.iter().map(dist).collect();
+        brute.sort_unstable_by(f32::total_cmp);
+        for n in 1..=points.len() {
+            let got: Vec<f32> = kd_nearests(tree.items(), &q, n)
+                .iter()
+                .map(|h| h.0)
+                .collect();
+            assert_eq!(got, brute[..n], "the {n} nearest");
+        }
+    }
+
+    #[test]
+    fn a_query_never_reads_another_pool() {
+        let entries: Vec<(usize, u32, usize)> = (0..12).map(|i| (i / 5, 0, i)).collect();
+        let basis: Vec<[f32; 1]> = (0..12).map(|i| [i as f32]).collect();
+        let trees = PartitionedTrees::new(&basis, 2, &entries);
+        assert_eq!(trees.searched_partitions(4), 0..=1);
+        assert_eq!(trees.searched_partitions(5), 2..=3);
+        assert_eq!(trees.searched_partitions(11), 4..=5);
+        let near = trees.query(
+            4,
+            Embed {
+                coords: [4.5],
+                eid: 4,
+            },
+            2,
+        );
+        assert_eq!(near, [3, 2]);
     }
 
     #[test]

@@ -4,10 +4,10 @@ How the pipeline picks an entity's peers, and how institution peers are checked 
 
 ## The search
 
-`compute_peers` runs the same four stages for every root type and stores the `N_PEERS` nearest entities per entity (`<root>-peers`, read by `/v1/peers`):
+`compute_peers` runs the same four stages for every root type and stores the `N_PEERS` nearest entities per entity (`<root>-peers`, read by `/v1/peers`); `nearest_peers` is the search alone, which the timeline peers reuse (below):
 
 1. **Embedding.** `get_embedding_basis` gives every entity a point; the entities that pass the page filter go into KD-trees.
-2. **Candidates.** The `N_CANDIDATES` points nearest to the query. With `N_PARTITIONS` above one, the filtered entities, ordered by work count, are cut into that many equal partitions by position, each with its own tree, and a query reads its own partition and the one on either side: size decides who can be a candidate at all. Cutting by position keeps the partitions equal where many entities share a work count.
+2. **Candidates.** The `N_CANDIDATES` points nearest to the query. With `N_PARTITIONS` above one, the filtered entities, ordered by work count, are cut into that many equal partitions by position, each with its own tree, and a query reads its own partition and the one on either side: size decides who can be a candidate at all. Cutting by position keeps the partitions equal where many entities share a work count. A calculator with a `pool_key` splits the entities into pools first and partitions each pool: a query reads only its own pool's trees.
 3. **Re-rank.** `final_distances` scores the query's whole candidate set at once. By default it is `pair_distance` per candidate; institutions add the terms they put on one scale over the set.
 4. **Group discount.** Candidates that share the query's `group_key` have `group_discount(rank)` taken off their distance, `rank` being their place among the same-group candidates. Only institutions have a group, their country.
 
