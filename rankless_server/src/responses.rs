@@ -156,6 +156,36 @@ pub(crate) struct SerializableExt {
     pub author_network: Box<[u8]>,
 }
 
+// A timeline root's metrics, every value from `start_year` to the last finished year.
+#[wire]
+#[derive(Serialize)]
+pub(crate) struct TimelineResp {
+    #[serde(rename = "startYear")]
+    pub start_year: RawYear,
+    pub metrics: Vec<TimelineSeries>,
+}
+
+// One metric's lines, named by the methodology text of the same id: the entity's first, then the
+// ones it is drawn beside.
+#[wire]
+#[derive(Serialize)]
+pub(crate) struct TimelineSeries {
+    pub id: &'static str,
+    pub value: ValueType,
+    pub lines: Vec<TimelineLine>,
+}
+
+#[wire]
+#[derive(Serialize)]
+pub(crate) struct TimelineLine {
+    pub name: Arc<str>,
+    #[serde(rename = "semanticId")]
+    pub semantic_id: Arc<str>,
+    #[serde(rename = "rootType")]
+    pub root_type: &'static str,
+    pub values: Vec<Option<f64>>,
+}
+
 // Hero relations grouped by relation type, keyed by the names the frontend consumes directly (no
 // numeric rel-type contract, no client-side regrouping). Built per request from the mmapped top-N
 // tables.

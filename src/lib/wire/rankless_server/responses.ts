@@ -106,6 +106,24 @@ export type SerializableExt = {
 	yearlyPapers: number[];
 };
 
+export type TimelineResp = {
+	metrics: TimelineSeries[];
+	startYear: number;
+};
+
+export type TimelineSeries = {
+	id: string;
+	lines: TimelineLine[];
+	value: ValueType;
+};
+
+export type TimelineLine = {
+	name: string;
+	rootType: string;
+	semanticId: string;
+	values: (number | null)[];
+};
+
 export type RelationGroups = {
 	'citing-fields': PostAttRelatedEntity[];
 	'citing-topics': PostAttRelatedEntity[];

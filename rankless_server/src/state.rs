@@ -13,14 +13,15 @@ use rankless_rs::{
     },
     steps::{
         a1_entity_mapping::{RawYear, YearInterface},
-        derive_links2::EraRec,
+        derive_links2::{EraRec, TIMELINE_ROOTS},
     },
+    timeline::{first_year, TimelineMetric, YearSums},
 };
 use rankless_trees::{
     extensions::DistinctionText,
     interfacing::{Getters, RootColumns, RootInterfaceable, RootInterfaces, ServerGetters},
     io::{TreeRunManager, WT},
-    metrics::{self, Arg, Kind, MetricDecl, Value, ERA, METRICS},
+    metrics::{self, Arg, Kind, MetricDecl, Value, ValueType, ERA, METRICS},
     AttributeLabelUnion,
 };
 
@@ -29,7 +30,8 @@ use crate::consts::MAX_HITS;
 use crate::highlights::Highlighter;
 use crate::muwo::{self, SearchEngine};
 use crate::responses::{
-    PostAttRelatedEntity, RelationGroups, SearchResult, SerializableExt, YearWindow,
+    PostAttRelatedEntity, RelationGroups, SearchResult, SerializableExt, TimelineLine,
+    TimelineResp, TimelineSeries, YearWindow,
 };
 use crate::search_cache::{export_haystacks, fnv64, haystacks_dir, save_engine, try_load_engine};
 
@@ -174,6 +176,86 @@ pub(crate) fn serializable_ext(
         yearly_cites: cols.yearly_cites[dm_id],
         relations,
         author_network,
+    }
+}
+
+// A timeline root's metrics from its first plotted year on, each with the entity's line, its
+// country's for an institution's relative impact, and its timeline peers'; None for another root.
+pub(crate) fn timeline(
+    etype: &str,
+    dm_id: usize,
+    gets: &Getters,
+    satts: &AttributeLabelUnion,
+) -> Option<TimelineResp> {
+    let &root_type = TIMELINE_ROOTS.iter().find(|&&r| r == etype)?;
+    let tl = gets.columns_for(root_type)?.timeline.as_ref()?;
+    let from = first_year(&tl.recs.row(dm_id));
+    let country = (root_type == Institutions::NAME)
+        .then(|| gets.icountry(&(dm_id as ET<Institutions>)).to_usize())
+        .filter(|&c| c != 0);
+    let peers = tl.peers[dm_id]
+        .iter()
+        .filter(|&&p| p != 0)
+        .map(|&p| (root_type, p as usize));
+    let metrics: &[TimelineMetric] = if root_type == Sources::NAME {
+        &[TimelineMetric::HitShare]
+    } else {
+        &TimelineMetric::ALL
+    };
+    let mut entries = vec![(root_type, dm_id)];
+    let metrics = metrics
+        .iter()
+        .map(|&metric| {
+            entries.truncate(1);
+            if metric == TimelineMetric::RelativeImpact {
+                entries.extend(country.map(|c| (Countries::NAME, c)));
+            }
+            entries.extend(peers.clone());
+            TimelineSeries {
+                id: metric.texts().id,
+                value: match metric {
+                    TimelineMetric::RelativeImpact => ValueType::Multiple,
+                    TimelineMetric::PaperShare | TimelineMetric::HitShare => ValueType::Share,
+                },
+                lines: entries
+                    .iter()
+                    .map(|&(rt, dm)| timeline_line(metric, rt, dm, from, gets, satts))
+                    .collect(),
+            }
+        })
+        .collect();
+    Some(TimelineResp {
+        start_year: YearInterface::reverse(from as ET<WorkYears>),
+        metrics,
+    })
+}
+
+fn timeline_line(
+    metric: TimelineMetric,
+    root_type: &'static str,
+    dm_id: usize,
+    from: usize,
+    gets: &Getters,
+    satts: &AttributeLabelUnion,
+) -> TimelineLine {
+    let tl = gets
+        .columns_for(root_type)
+        .and_then(|c| c.timeline.as_ref());
+    let tl = tl.expect("a timeline root");
+    let (rec, hits) = (tl.recs.row(dm_id), tl.hits.row(dm_id));
+    let label = &satts[root_type][dm_id];
+    TimelineLine {
+        name: label.name.clone(),
+        semantic_id: label.semantic_id.clone(),
+        root_type,
+        values: metric.values(
+            &YearSums {
+                rec: &rec,
+                hits: &hits,
+            },
+            &gets.world_timeline,
+            from,
+        ),
     }
 }
 

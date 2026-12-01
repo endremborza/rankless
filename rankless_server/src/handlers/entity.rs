@@ -26,8 +26,10 @@ use rankless_trees::{
 };
 
 use crate::consts::{CACHEABLE_FROM, N_SUBFIELDS};
-use crate::responses::{LadderResp, StatsQ, StatsResp, StatsSubfield, TopResult, ViewResult};
-use crate::state::{serializable_ext, year_window, FullStatesT, StatesT};
+use crate::responses::{
+    LadderResp, StatsQ, StatsResp, StatsSubfield, TimelineResp, TopResult, ViewResult,
+};
+use crate::state::{serializable_ext, timeline, year_window, FullStatesT, StatesT};
 use crate::util::{cache_header, get_empty, resolve_dm, resolve_entity, root_cols};
 
 pub(crate) async fn tree_get(
@@ -160,6 +162,15 @@ pub(crate) async fn stats_get(
         subfield,
     };
     (cache_header(60), Json(resp).into_response())
+}
+
+pub(crate) async fn timeline_get(
+    Path((etype, semantic_id)): Path<(String, String)>,
+    states: StatesT,
+) -> (HeaderMap, Json<Option<TimelineResp>>) {
+    let resp = resolve_dm(&states.0 .0, &etype, &semantic_id)
+        .and_then(|(_, dm_id)| timeline(&etype, dm_id, &states.2.state.gets, &states.1));
+    oresp_cached_if_some(resp)
 }
 
 fn build_top_subfields(

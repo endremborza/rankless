@@ -112,6 +112,24 @@ class SerializableExt(TypedDict):
     yearlyPapers: list[int]
 
 
+class TimelineResp(TypedDict):
+    metrics: list[TimelineSeries]
+    startYear: int
+
+
+class TimelineSeries(TypedDict):
+    id: str
+    lines: list[TimelineLine]
+    value: ValueType
+
+
+class TimelineLine(TypedDict):
+    name: str
+    rootType: str
+    semanticId: str
+    values: list[float | None]
+
+
 RelationGroups = TypedDict(
     "RelationGroups",
     {
