@@ -25,6 +25,7 @@ export type ValueType =
 	| { type: 'share' }
 	| { type: 'year' }
 	| { type: 'entity'; entity: string }
-	| { type: 'entities'; entity: string };
+	| { type: 'entities'; entity: string }
+	| { type: 'multiple' };
 
 export type Param = 'subfield' | 'country' | 'window';

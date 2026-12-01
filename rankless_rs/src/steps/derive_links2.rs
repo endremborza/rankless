@@ -1,6 +1,6 @@
 use std::{
-    cmp::Ordering, fmt::Debug, hash::Hash, io, iter::Enumerate, mem::replace, ops::AddAssign,
-    sync::Arc,
+    array, cmp::Ordering, fmt::Debug, hash::Hash, io, iter::Enumerate, mem::replace,
+    ops::AddAssign, sync::Arc,
 };
 
 use dmove::{
@@ -14,13 +14,15 @@ use tqdm::{Iter, Tqdm};
 
 use crate::{
     common::{
-        init_empty_slice, BeS, CitSubfieldsArrayMarker, InstRelMarker, MainWorkMarker,
-        NumberedEntity, QuickAttPair, QuickMap, RefSubfieldsArrayMarker, Top15AuthorMarker,
-        Top3AffCountryMarker, TopJournalMarker, TopNCitingSfMarker, TopNCitingTopicMarker,
-        TopNPaperSfMarker, TopNPaperTopicMarker, WorkLoader, YearCentroidMarker,
-        YearlyCitationsMarker, YearlyPapersMarker, NET,
+        init_empty_slice, BeS, CitSubfieldsArrayMarker, CitingShareMarker, CreditEarnersMarker,
+        ExpectedEraMarker, ExpectedTableMarker, ExpectedTotalMarker, InstRelMarker, MainWorkMarker,
+        NumberedEntity, QuickAttPair, QuickMap, RefSubfieldsArrayMarker,
+        SharedCreditImpactEraMarker, SharedCreditImpactTotalMarker, TimelineMarker,
+        Top15AuthorMarker, Top3AffCountryMarker, TopJournalMarker, TopNCitingSfMarker,
+        TopNCitingTopicMarker, TopNPaperSfMarker, TopNPaperTopicMarker, WorkLoader,
+        YearCentroidMarker, YearlyCitationsMarker, YearlyPapersMarker, NET,
     },
-    env_consts::{FINAL_YEAR, START_YEAR},
+    expected::{ExpectedTable, N_YEARS},
     gen::{
         a1_entity_mapping::{Authors, Countries, Institutions, Sources, Subfields, Topics, Works},
         a2_init_atts::{
@@ -30,12 +32,13 @@ use crate::{
         derive_links1::{WorkFilteredAuthors, WorkInstitutions, WorkSubfields, WorksCiting},
     },
     make_interface_struct,
-    metrics::{dampened_size, mean_of, WORK_SCREEN},
+    metrics::{credit_share, dampened_size, mean_of, WORK_SCREEN},
     peers::{compute_career_centroid, SPEC_BETA},
     steps::{
         a1_entity_mapping::{Qs, Years},
         derive_links1::{invert_links_sorted, InvertedMultiLink},
     },
+    timeline::{TimelineRec, YearScores},
     CiteCountMarker, QuickestBox, ReadIter, Stowage,
 };
 
@@ -45,13 +48,16 @@ pub const N_TOP_AUTHORS: usize = 25;
 // A source-year without a SCImago quartile ranks here, past Q4.
 pub const UNRANKED_Q: u8 = Qs::N as u8;
 pub const ERA_SIZE: usize = 11;
-pub const MAX_YEAR: usize = (FINAL_YEAR - START_YEAR) as usize;
+pub const MAX_YEAR: usize = N_YEARS - 1;
 pub const MIN_YEAR: usize = MAX_YEAR - ERA_SIZE + 1;
 // Exponent on the entity's own paper count when ranking its top journals: sublinear so journal
 // quality leads but a real body of work overtakes a single placement in a higher-quality journal.
 pub const JOURNAL_COUNT_BETA: f64 = 0.5;
+// The roots whose impact records cover every indexed year, not only the era.
+pub const TIMELINE_ROOTS: [&str; 3] = [Institutions::NAME, Countries::NAME, Sources::NAME];
 
 pub type EraRec = [u32; ERA_SIZE];
+pub type EraScores = [f32; ERA_SIZE];
 pub type TopNRec<E, const N: usize> = [(u32, NET<E>); N];
 pub type TopAffCountriesRec<E> = TopNRec<E, N_AFF_COUNTRIES>;
 pub type Top5Rec<E> = TopNRec<E, 5>;
@@ -75,11 +81,30 @@ pub struct InstRelation {
     pub citations: u32,
 }
 
+// The whole-credit counterparts are the yearly citations and the expected-era record.
+#[derive(Debug, Default, ByteFixArrayInterface)]
+pub struct SharedCreditImpactEra {
+    pub observed: EraScores,
+    pub expected: EraScores,
+}
+
+// The whole-credit counterparts are the entity's citations and its expected total.
+#[derive(Debug, Clone, Copy, Default, ByteFixArrayInterface)]
+pub struct SharedCreditImpactTotal {
+    pub observed: f32,
+    pub expected: f32,
+}
+
+#[derive(Debug, Clone, Copy, Default, ByteFixArrayInterface)]
+pub struct WorkCreditEarners {
+    pub authorships: u16,
+    pub institutions: u16,
+    pub countries: u16,
+}
+
 struct ExtensionContainer<E: NumberedEntity> {
     paper_subfields: SelfExtender<SfDistRec>,
     citing_subfields: SelfExtender<SfDistRec>,
-    papers_by_years: SelfExtender<EraRec>,
-    citing_by_years: SelfExtender<EraRec>,
     top_paper_sfs: Top5RelExtender<Subfields, E>,
     top_paper_topics: Top8RelExtender<Topics, E>,
     top_citing_sfs: Top5RelExtender<Subfields, E>,
@@ -89,6 +114,36 @@ struct ExtensionContainer<E: NumberedEntity> {
     top_authors: TopAuthorsRelExtender<Authors, E>,
     rels: Vec<[InstRelation; N_RELS]>,
     rel_map_rec: HashMap<ET<Institutions>, InstRelation>,
+    impact: ImpactAcc,
+}
+
+// One entity's papers and citations by year and the citations its papers were expected to draw, as
+// they accumulate over the year indices from `from` on (every year for a timeline root, the era
+// otherwise), with the shared-credit sums of a root that shares credit; then the records of every
+// entity pushed so far. The sums run in f64, since an f32 sum of a large entity's papers stops
+// absorbing the small ones; the records are f32.
+struct ImpactAcc {
+    from: usize,
+    papers: Vec<u32>,
+    citations: Vec<u32>,
+    expected: Vec<f64>,
+    expected_total: f64,
+    shared_credit: Option<SharedCreditAcc>,
+    scratch: Vec<f32>,
+    yearly_papers: Vec<EraRec>,
+    yearly_citations: Vec<EraRec>,
+    expected_eras: Vec<EraScores>,
+    expected_totals: Vec<f32>,
+    timelines: Vec<TimelineRec>,
+}
+
+struct SharedCreditAcc {
+    observed: Vec<f64>,
+    expected: Vec<f64>,
+    observed_total: f64,
+    expected_total: f64,
+    eras: Vec<SharedCreditImpactEra>,
+    totals: Vec<SharedCreditImpactTotal>,
 }
 
 struct SfDistRec([usize; Subfields::N]); //TODO: usize here should be a smaller number, this should
@@ -96,6 +151,9 @@ struct SfDistRec([usize; Subfields::N]); //TODO: usize here should be a smaller 
 
 pub struct CiteDeriver {
     pub stowage: Stowage,
+    // Built by the step that writes the impact records, which the extension containers read.
+    pub expected: Option<ExpectedTable>,
+    pub credit_earners: Box<[WorkCreditEarners]>,
     pub backends: CDBackends,
     pub journal_vals: Arc<[u32]>,
     pub wcountries: Box<[Box<[ET<Countries>]>]>,
@@ -123,6 +181,13 @@ where
     seid: NET<SE>,
 }
 
+#[derive(Clone, Copy)]
+pub enum CreditEarner {
+    Authorships,
+    Institutions,
+    Countries,
+}
+
 enum TopSorter {
     Default,
     TopJournal(Arc<[u32]>),
@@ -144,7 +209,13 @@ make_interface_struct!(CDBackends,
     fship_insts -> FilteredAuthorshipInstitutions;;
 );
 
-trait IRelAdder: NumberedEntity {
+// A paper's makers share its credit, each credited its `credit_share`; what only files a paper
+// (its journal, fields, topics) is credited with it whole.
+pub trait CreditSharing: Entity {
+    const SHARED_AMONG: Option<CreditEarner> = None;
+}
+
+trait IRelAdder: NumberedEntity + CreditSharing {
     fn get_by_work(wu: usize, bends: &CDBackends, _id: NET<Self>) -> Vec<IT> {
         bends.winsts.get(&wu).unwrap().to_vec()
     }
@@ -266,14 +337,12 @@ where
 
 impl<E> ExtensionContainer<E>
 where
-    E: NumberedEntity,
+    E: NumberedEntity + CreditSharing,
 {
     fn new() -> Self {
         Self {
             paper_subfields: SelfExtender::new(),
             citing_subfields: SelfExtender::new(),
-            papers_by_years: SelfExtender::new(),
-            citing_by_years: SelfExtender::new(),
             top_paper_sfs: Top5RelExtender::new(),
             top_paper_topics: Top8RelExtender::new(),
             top_citing_sfs: Top5RelExtender::new(),
@@ -283,6 +352,7 @@ where
             top_authors: TopAuthorsRelExtender::new(),
             rels: Vec::new(),
             rel_map_rec: HashMap::new(),
+            impact: ImpactAcc::new(TIMELINE_ROOTS.contains(&E::NAME), E::SHARED_AMONG.is_some()),
         }
     }
 
@@ -297,11 +367,14 @@ where
         E: IRelAdder,
     {
         let bends = &cd.backends;
-        inc_year(&mut self.papers_by_years.rec, year);
         let wu = wid.to_usize();
-        for sf_id in bends.wsubfields.get(&wu).unwrap() {
+        let sfs = bends.wsubfields.get(&wu).unwrap();
+        for sf_id in sfs {
             self.paper_subfields.rec.0[*sf_id as usize].inc();
         }
+        let share =
+            credit_share(E::SHARED_AMONG.map_or(1, |earner| cd.credit_earners[wu].count(earner)));
+        let table = cd.expected.as_ref().expect("the expected-citation table");
         for topic_id in bends.wtopics.get(&wu).unwrap() {
             self.top_paper_topics.add(*topic_id);
         }
@@ -311,13 +384,16 @@ where
         self.top_journals.add(cd.w_top_source[wu]);
         let wcs = bends.wciting.get(&wu).unwrap();
         let wlen = wcs.len();
+        self.impact
+            .add_paper(table, sfs, year.to_usize(), share, wlen);
         let coauthships = bends.w_aships.get(&wu).unwrap();
         if WORK_SCREEN.is_team(coauthships.len()) {
-            let share = wlen as f64 / coauthships.len() as f64;
+            let citations_per_row = wlen as f64 / coauthships.len() as f64;
             for any_ship_id in coauthships {
                 let (is_filtered, ship_id) = reverse_prefixed_n(any_ship_id.to_usize());
                 if is_filtered {
-                    self.top_authors.add((bends.ship_fa[ship_id], share));
+                    self.top_authors
+                        .add((bends.ship_fa[ship_id], citations_per_row));
                 }
             }
         }
@@ -329,7 +405,7 @@ where
             for topic_id in bends.wtopics.get(&cu).unwrap() {
                 self.top_citing_topics.add(*topic_id);
             }
-            inc_year(&mut self.citing_by_years.rec, bends.year[cu]);
+            self.impact.add_citation(bends.year[cu].to_usize(), share);
         }
         let o = E::get_by_work(wu, &bends, id);
         for iid in o.into_iter() {
@@ -367,8 +443,7 @@ where
             .push(parent_id, TopSorter::TopJournal(cd.journal_vals.clone()));
         self.paper_subfields.push();
         self.citing_subfields.push();
-        self.papers_by_years.push();
-        self.citing_by_years.push();
+        self.impact.push();
     }
 
     fn add_iters(self, stowage: &Stowage) {
@@ -387,8 +462,6 @@ where
 
         stowage.ditf::<CitSubfieldsArrayMarker, E, _>(cisu_vec, "cit-subfields");
         stowage.ditf::<RefSubfieldsArrayMarker, E, _>(pasu_vec, "ref-subfields");
-        stowage.ditf::<YearlyPapersMarker, E, _>(self.papers_by_years.vec, "papers-yearly");
-        stowage.ditf::<YearlyCitationsMarker, E, _>(self.citing_by_years.vec, "citations-yearly");
         stowage.ditf::<TopNPaperSfMarker, E, _>(self.top_paper_sfs.vec, "top-paper-subfields");
         stowage.ditf::<TopNCitingSfMarker, E, _>(self.top_citing_sfs.vec, "top-citing-subfields");
         stowage.ditf::<TopNPaperTopicMarker, E, _>(self.top_paper_topics.vec, "top-paper-topics");
@@ -398,6 +471,132 @@ where
         stowage.ditf::<TopJournalMarker, E, _>(self.top_journals.vec, "top-journals");
         stowage.ditf::<Top3AffCountryMarker, E, _>(self.top_aff_countries.vec, "top-aff-countries");
         stowage.ditf::<InstRelMarker, E, _>(self.rels, "rel-insts");
+        self.impact.write::<E>(stowage);
+    }
+}
+
+impl ImpactAcc {
+    fn new(timeline: bool, shares_credit: bool) -> Self {
+        let from = if timeline { 0 } else { MIN_YEAR };
+        let span = N_YEARS - from;
+        Self {
+            from,
+            papers: vec![0; span],
+            citations: vec![0; span],
+            expected: vec![0.0; span],
+            expected_total: 0.0,
+            shared_credit: shares_credit.then(|| SharedCreditAcc {
+                observed: vec![0.0; span],
+                expected: vec![0.0; span],
+                observed_total: 0.0,
+                expected_total: 0.0,
+                eras: Vec::new(),
+                totals: Vec::new(),
+            }),
+            scratch: vec![0.0; span],
+            yearly_papers: Vec::new(),
+            yearly_citations: Vec::new(),
+            expected_eras: Vec::new(),
+            expected_totals: Vec::new(),
+            timelines: Vec::new(),
+        }
+    }
+
+    fn add_paper<S: UnsignedNumber>(
+        &mut self,
+        table: &ExpectedTable,
+        sfs: &[S],
+        year: usize,
+        share: f64,
+        citations: usize,
+    ) {
+        if let Some(n) = year
+            .checked_sub(self.from)
+            .and_then(|i| self.papers.get_mut(i))
+        {
+            *n += 1;
+        }
+        let all_time = f64::from(table.paper(sfs, year, self.from, &mut self.scratch));
+        for (e, &x) in self.expected.iter_mut().zip(&self.scratch) {
+            *e += f64::from(x);
+        }
+        self.expected_total += all_time;
+        if let Some(t) = &mut self.shared_credit {
+            for (e, &x) in t.expected.iter_mut().zip(&self.scratch) {
+                *e += share * f64::from(x);
+            }
+            t.expected_total += share * all_time;
+            t.observed_total += share * citations as f64;
+        }
+    }
+
+    fn add_citation(&mut self, year: usize, share: f64) {
+        if let Some(i) = year.checked_sub(self.from) {
+            self.citations[i] += 1;
+            if let Some(t) = &mut self.shared_credit {
+                t.observed[i] += share;
+            }
+        }
+    }
+
+    fn push(&mut self) {
+        let era_at = MIN_YEAR - self.from;
+        let counts = |v: &[u32]| -> EraRec { array::from_fn(|i| v[era_at + i]) };
+        self.yearly_papers.push(counts(&self.papers));
+        self.yearly_citations.push(counts(&self.citations));
+        self.expected_eras
+            .push(era_scores(&self.expected[era_at..]));
+        self.expected_totals
+            .push(replace(&mut self.expected_total, 0.0) as f32);
+        if let Some(t) = &mut self.shared_credit {
+            t.eras.push(SharedCreditImpactEra {
+                observed: era_scores(&t.observed[era_at..]),
+                expected: era_scores(&t.expected[era_at..]),
+            });
+            t.totals.push(SharedCreditImpactTotal {
+                observed: replace(&mut t.observed_total, 0.0) as f32,
+                expected: replace(&mut t.expected_total, 0.0) as f32,
+            });
+            t.observed.fill(0.0);
+            t.expected.fill(0.0);
+        }
+        if self.from == 0 {
+            self.timelines.push(TimelineRec {
+                papers: self.papers.as_slice().try_into().unwrap(),
+                citations: self.citations.as_slice().try_into().unwrap(),
+                expected: array::from_fn(|i| self.expected[i] as f32),
+            });
+        }
+        self.papers.fill(0);
+        self.citations.fill(0);
+        self.expected.fill(0.0);
+    }
+
+    fn write<E: Entity>(self, stowage: &Stowage) {
+        stowage.ditf::<YearlyPapersMarker, E, _>(self.yearly_papers, "papers-yearly");
+        stowage.ditf::<YearlyCitationsMarker, E, _>(self.yearly_citations, "citations-yearly");
+        stowage.ditf::<ExpectedEraMarker, E, _>(self.expected_eras, "expected-era");
+        stowage.ditf::<ExpectedTotalMarker, E, _>(self.expected_totals, "expected-total");
+        if let Some(t) = self.shared_credit {
+            stowage.ditf::<SharedCreditImpactEraMarker, E, _>(t.eras, "shared-credit-impact-era");
+            stowage.ditf::<SharedCreditImpactTotalMarker, E, _>(
+                t.totals,
+                "shared-credit-impact-total",
+            );
+        }
+        if self.from == 0 {
+            stowage.ditf::<TimelineMarker, E, _>(self.timelines, "timeline");
+        }
+    }
+}
+
+impl WorkCreditEarners {
+    pub fn count(&self, earner: CreditEarner) -> usize {
+        usize::from(match earner {
+            CreditEarner::Authorships => self.authorships,
+            CreditEarner::Institutions => self.institutions,
+            CreditEarner::Countries => self.countries,
+        })
     }
 }
 
@@ -415,6 +614,8 @@ impl CiteDeriver {
         Self {
             backends,
             stowage: Arc::into_inner(astow).unwrap(),
+            expected: None,
+            credit_earners: Box::default(),
             journal_vals: init_empty_slice::<Sources, u32>().into(),
             wcountries,
             w_top_source,
@@ -675,6 +876,24 @@ impl Default for InstRelation {
     }
 }
 
+impl CreditSharing for Authors {
+    const SHARED_AMONG: Option<CreditEarner> = Some(CreditEarner::Authorships);
+}
+
+impl CreditSharing for Institutions {
+    const SHARED_AMONG: Option<CreditEarner> = Some(CreditEarner::Institutions);
+}
+
+impl CreditSharing for Countries {
+    const SHARED_AMONG: Option<CreditEarner> = Some(CreditEarner::Countries);
+}
+
+impl CreditSharing for Sources {}
+
+impl CreditSharing for Subfields {}
+
+impl CreditSharing for Topics {}
+
 impl IRelAdder for Sources {}
 
 impl IRelAdder for Subfields {}
@@ -745,6 +964,24 @@ pub fn main(stowage: Stowage) -> io::Result<()> {
         .collect();
 
     let mut cd = CiteDeriver::new(stowage, w_top_source, &sf_inverter.data);
+    let (expected, citing_shares) = ExpectedTable::build(
+        Subfields::N,
+        &cd.backends.year,
+        |w| cd.backends.wsubfields.get(&w).unwrap(),
+        |w| cd.backends.wciting.get(&w).unwrap(),
+    );
+    let series: Vec<YearScores> = expected.series().map(|s| s.try_into().unwrap()).collect();
+    cd.stowage
+        .ditf::<ExpectedTableMarker, Years, _>(series, "expected-citations");
+    cd.stowage
+        .ditf::<CitingShareMarker, Subfields, _>(citing_shares.into_vec(), "citing-share");
+    cd.expected = Some(expected);
+    cd.credit_earners = work_credit_earners(&cd.backends, &cd.wcountries);
+    cd.stowage
+        .declare_iter::<FixAttBuilder, _, _, Works, CreditEarnersMarker>(
+            cd.credit_earners.iter().copied(),
+            "works-credit-earners",
+        );
     let country_works =
         invert_links_sorted::<Works, Countries, _>(cd.wcountries.iter().map(|e| e.clone()), true);
     let cwo_name = "country-works";
@@ -825,6 +1062,28 @@ where
         it,
         &format!("{}-cite-count", E::NAME),
     );
+}
+
+// In a work's countries a 0 holds the place of an institution without one, which earns no credit.
+fn work_credit_earners(
+    cb: &CDBackends,
+    wcountries: &[Box<[ET<Countries>]>],
+) -> Box<[WorkCreditEarners]> {
+    let size = |n: usize| u16::try_from(n).expect("a work's credit earners fit u16");
+    wcountries
+        .iter()
+        .enumerate()
+        .map(|(wid, countries)| WorkCreditEarners {
+            authorships: size(cb.w_aships.get(&wid).unwrap().len()),
+            institutions: size(cb.winsts.get(&wid).unwrap().len()),
+            countries: size(countries.iter().filter(|c| c.to_usize() != 0).count()),
+        })
+        .collect()
+}
+
+// The era's values of a yearly series that starts at the era's first year, as stored.
+fn era_scores(v: &[f64]) -> EraScores {
+    array::from_fn(|i| v[i] as f32)
 }
 
 pub fn inc_year(era_rec: &mut EraRec, year: YT) {

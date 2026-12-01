@@ -21,6 +21,10 @@ How the pipeline picks an entity's peers, and how institution peers are checked 
 
 The one signal behind every profile is `CitSubfieldsArrayMarker` (`derive_links2`): per entity, the subfields of the works that cite it.
 
+## Timeline peers
+
+The lines a timeline is drawn beside (`rankless_rs/src/timeline.rs`) are a second search over a different embedding, run in `derive_links4` once the hit papers by year exist: `TimelinePeerCtx` places each institution, country and source by `peer_embedding`, the logs of its papers and of its hit papers over the last `TimelineSpec::peer_years` finished years in `peer_blocks` blocks, at squared Euclidean distance; `nearest_peers` keeps the `N_TIMELINE_PEERS` nearest among the entities with a page (`<root>-timeline-peers`), institutions pooled by country and countries in one pool; an institution without a country has no pool to search and gets none. A source's are the nearest among its own stored peers (`nearest_among`): no single subfield pools a multidisciplinary journal with its like, while its peers already match its citing fields. Size and standing are the embedding itself, so there is no re-rank and no group discount.
+
 ## The pieces
 
 - **Log-count embedding** (`RowScale::LogCount`). PCA over the log of each count, every component scaled to unit variance. Its first component is size.

@@ -6,6 +6,7 @@ use wiretypes::wire;
 use crate::{
     env_consts::{FINAL_YEAR, START_YEAR},
     ladder::{LADDER_LEN, LADDER_PCT_BANDS},
+    timeline::{TimelineSpec, TIMELINE},
     work_identity::ABSTRACT_COPY_PREFIXES,
 };
 
@@ -65,6 +66,22 @@ pub const MIN_PAGE_CITATIONS: usize = 2;
 #[wire]
 pub const SPEC_CORR_RATE: f64 = 0.45;
 
+// The pad every steadied number gets before it divides: a ratio of citations to their expectation
+// is counted as if it had also drawn `citations` more citations, exactly as many as expected, and a
+// share of papers as if it had `papers` more papers at its kind's pooled rate. Applied when a value
+// is read, so the stored records stay raw counts.
+#[wire]
+pub const STEADYING: Steadying = Steadying {
+    citations: 50.0,
+    papers: 20.0,
+};
+
+// The ids the site and the scripts pick these methodology texts by.
+#[wire]
+pub const PAPER_SCORE_ID: &str = "paper_score";
+#[wire]
+pub const HIT_PAPER_ID: &str = "hit_paper";
+
 // The last publication year with paper scores: in the final year, when a paper appeared would
 // weigh more than how it is cited.
 pub const LAST_SCORED_YEAR: u16 = FINAL_YEAR - 1;
@@ -90,17 +107,43 @@ pub const WORK_SCREEN: WorkScreen = WorkScreen {
 };
 
 pub const PAPER_SCORE_TEXTS: Texts = Texts {
-    id: "paper_score",
+    id: PAPER_SCORE_ID,
     label: "Paper score",
+    header: None,
     meaning: "A paper's citations measured against the top-{top_share} bar of its own field and year: the square root of citations ÷ bar, so 1 means right at the bar and 2 means four times its citations. The bar blends the citation counts that enter the top {top_share} of the paper's subfields in its year (weighted {w_sf_year}), of those subfields over all years ({w_sf}) and of its year across all fields ({w_year}); a subfield and year with fewer than {sf_year_min_papers} papers takes its year's bar. Papers from {final_year} are not scored yet: in an unfinished year, when a paper appeared matters more than how it is cited.",
     rationale: Some("Citation counts differ by field and grow with a paper's age, so a paper is read against papers of its own field and year. {w_year} of the bar comes from the year across all fields, which keeps some of the difference between fields on purpose."),
 };
 
 pub const HIT_PAPER_TEXTS: Texts = Texts {
-    id: "hit_paper",
+    id: HIT_PAPER_ID,
     label: "Hit paper",
+    header: None,
     meaning: "A paper cited at least {hit_multiple}× the top-{top_share} bar of its field and year: a paper score of at least √{hit_multiple}.",
     rationale: Some("A threshold on the paper score alone, so a hit paper means the same in every field and year."),
+};
+
+pub const RELATIVE_IMPACT_TEXTS: Texts = Texts {
+    id: "relative_impact",
+    label: "Relative impact",
+    header: None,
+    meaning: "{impact_all_time}: 1× is typical, 2× twice that. A paper's expectation blends what its subfields' papers of its year draw (weighted {w_sf_year}), its subfields' papers of the same age from any year ({w_sf}) and its year's papers across all fields ({w_year}), the groups and weights of the paper score's bar. {steadying}",
+    rationale: Some("Volume and efficiency are read apart: the total paper score counts how much well-cited work an entity has, relative impact how well its work is cited for what it is. A citation to an old paper counts against what old papers still draw, so a body of work that keeps being cited stands out."),
+};
+
+pub const STEADYING_TEXTS: Texts = Texts {
+    id: "steadying",
+    label: "Steadying",
+    header: None,
+    meaning: "Wherever a number divides by something that can be tiny, the divisor is first blended with a broader, steadier one, so small groups drift toward typical instead of swinging to extremes. A ratio of citations to their expectation is {steady_ratio}; a share of papers as if it had {steady_papers} more papers at the pooled rate of its kind.",
+    rationale: Some("A large record barely moves; a small one cannot swing to an extreme on one lucky paper."),
+};
+
+pub const CREDIT_SHARE_TEXTS: Texts = Texts {
+    id: "credit_share",
+    label: "Credit share",
+    header: None,
+    meaning: "A paper made by several authors, institutions or countries counts for each of them on a softened scale: with n of them, each is credited 1 / (1 + ln n) of it. An author's n is the paper's authorship rows; an institution's, the institutions credited with the paper, which above {team_limit} authorship rows are only those on at least 1 in {team_limit} of them; a country's, the countries of those institutions.",
+    rationale: Some("Divided evenly, a large collaboration's paper would be divided away; counted whole for each, collaborations would outweigh everything else. A journal, field or topic only files a paper, so it is credited with every paper whole."),
 };
 
 pub const METHODOLOGY: Methodology = Methodology {
@@ -111,6 +154,8 @@ pub const METHODOLOGY: Methodology = Methodology {
     ladder_pct_bands: LADDER_PCT_BANDS,
     topic_score_share: TOPIC_SCORE_SHARE,
     spec_corr_rate: SPEC_CORR_RATE,
+    steadying: STEADYING,
+    timeline: TIMELINE,
 };
 
 // A bar as stored: whole units of `1 / bar_scale` citations, 0 for a paper without a score.
@@ -133,6 +178,15 @@ pub struct PaperScore {
     pub hit_multiple: f64,
     // A stored bar counts citations in units of 1 / this.
     pub bar_scale: u16,
+}
+
+// How much evidence a steadied number is padded with, in the units of what it divides.
+#[wire]
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Steadying {
+    pub citations: f64,
+    pub papers: f64,
 }
 
 // The screen that decides which papers enter the data at all. A citation is indexed exactly when
@@ -170,6 +224,8 @@ pub struct Methodology {
     pub ladder_pct_bands: [f64; LADDER_LEN],
     pub topic_score_share: f64,
     pub spec_corr_rate: f64,
+    pub steadying: Steadying,
+    pub timeline: TimelineSpec,
 }
 
 // What one published item means and why it is defined that way, as templates over the constants.
@@ -177,6 +233,8 @@ pub struct Methodology {
 pub struct Texts {
     pub id: &'static str,
     pub label: &'static str,
+    // The label's short form, where one is shown in tight space.
+    pub header: Option<&'static str>,
     pub meaning: &'static str,
     pub rationale: Option<&'static str>,
 }
@@ -192,20 +250,19 @@ pub struct Level {
     pub source_side: bool,
 }
 
-// One paper as the score-based metrics read it. `team` counts the paper's members of the kind
-// being scored: its authors, institutions or countries.
+// One paper as the score-based metrics read it; a paper whose credit is whole has one earner.
 #[derive(Clone, Copy)]
 pub struct Paper {
     pub citations: u32,
     pub bar: EncodedBar,
     pub year: u16,
-    pub team: usize,
+    pub credit_earners: usize,
 }
 
 // What the score-based metrics read from a set of papers.
 pub struct PaperSetSummary {
     pub scored: u32,
-    pub weighted: f64,
+    pub total_score: f64,
     pub top_mean: f64,
     pub h_index: u32,
     pub h_since: [u32; H_SINCE.len()],
@@ -285,13 +342,27 @@ pub fn paper_score(citations: u32, bar: EncodedBar) -> Option<f64> {
     (bar != 0).then(|| (citations as f64 / decode_bar(bar)).sqrt())
 }
 
+/// `(observed + k) / (expected + k)`: the observed-over-expected rate pulled toward 1 by `k` events
+/// that came exactly as expected; `k = 0` is the raw ratio. None where nothing was expected.
+pub fn steadied(observed: f64, expected: f64, k: f64) -> Option<f64> {
+    let d = expected + k;
+    (d > 0.0).then(|| (observed + k) / d)
+}
+
+/// `x` of `n` as a share, pulled toward `pooled` by `k` more items at that share. None for an
+/// empty set with no pad.
+pub fn steadied_share(x: f64, n: f64, pooled: f64, k: f64) -> Option<f64> {
+    let d = n + k;
+    (d > 0.0).then(|| (x + k * pooled) / d)
+}
+
 pub fn is_hit(score: f64) -> bool {
     score >= PAPER_SCORE.hit_multiple.sqrt()
 }
 
-/// The part of a paper's score each of its `n` members is credited with: shared, but on a softened
-/// scale so large collaborations are not divided away.
-pub fn team_share(n: usize) -> f64 {
+/// The part of a paper each of its `n` credit earners is credited with: shared, but on a softened
+/// scale so a large collaboration is not divided away.
+pub fn credit_share(n: usize) -> f64 {
     1.0 / (1.0 + (n.max(1) as f64).ln())
 }
 
@@ -318,24 +389,29 @@ pub fn h_index(citations: &mut [u32]) -> u32 {
 }
 
 /// One pass over a set of papers for every score-based metric; `n` is the Top-N mean's N (0 for a
-/// root without one).
-pub fn summarize(papers: impl Iterator<Item = Paper>, n: usize) -> PaperSetSummary {
-    let (mut scored, mut weighted) = (0, 0.0);
+/// root without one). `on_scored` sees every scored paper with its score.
+pub fn summarize(
+    papers: impl Iterator<Item = Paper>,
+    n: usize,
+    mut on_scored: impl FnMut(&Paper, f64),
+) -> PaperSetSummary {
+    let (mut scored, mut total_score) = (0, 0.0);
     let mut scores = Vec::new();
     let mut cites = Vec::new();
     for p in papers {
         cites.push((p.year, p.citations));
         if let Some(s) = paper_score(p.citations, p.bar) {
             scored += 1;
-            weighted += s * team_share(p.team);
+            total_score += s * credit_share(p.credit_earners);
             scores.push(s);
+            on_scored(&p, s);
         }
     }
     cites.sort_unstable_by(|a, b| b.1.cmp(&a.1));
     let since = |from: u16| h_of_sorted(cites.iter().filter(|(y, _)| *y >= from).map(|(_, c)| *c));
     PaperSetSummary {
         scored,
-        weighted,
+        total_score,
         top_mean: top_n_mean(&mut scores, n),
         h_index: h_of_sorted(cites.iter().map(|(_, c)| *c)),
         h_since: H_SINCE.map(since),
@@ -345,6 +421,10 @@ pub fn summarize(papers: impl Iterator<Item = Paper>, n: usize) -> PaperSetSumma
 /// The values a text template names as `{name}`, formatted as the texts show them.
 pub fn text_vars() -> Vec<(&'static str, String)> {
     let p = &PAPER_SCORE;
+    let steady_ratio = format!(
+        "counted as if it had also drawn {} more citations, exactly as many as expected",
+        decimal(STEADYING.citations)
+    );
     vec![
         ("top_share", percent(p.top_share)),
         ("w_sf_year", percent(p.w_sf_year)),
@@ -352,9 +432,24 @@ pub fn text_vars() -> Vec<(&'static str, String)> {
         ("w_year", percent(p.w_year)),
         ("sf_year_min_papers", p.sf_year_min_papers.to_string()),
         ("hit_multiple", decimal(p.hit_multiple)),
+        ("team_limit", WORK_SCREEN.team_limit.to_string()),
         ("first_year", WORK_SCREEN.first_year.to_string()),
         ("final_year", WORK_SCREEN.final_year.to_string()),
         ("last_scored_year", LAST_SCORED_YEAR.to_string()),
+        ("steady_ratio", steady_ratio.clone()),
+        ("steady_papers", decimal(STEADYING.papers)),
+        ("steadying", format!("Steadied: {steady_ratio}.")),
+        (
+            "impact_all_time",
+            "The citations the entity's papers received over what papers of the same fields and ages usually receive in the same years".to_string(),
+        ),
+        (
+            "timeline_window",
+            (2 * TIMELINE.half_window + 1).to_string(),
+        ),
+        ("timeline_evidence", decimal(TIMELINE.evidence)),
+        ("timeline_peers", TIMELINE.n_peers.to_string()),
+        ("timeline_peer_years", TIMELINE.peer_years.to_string()),
     ]
 }
 
@@ -431,6 +526,7 @@ pub fn mean_of(counts: impl Iterator<Item = u32>) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::timeline::{TimelineMetric, TIMELINE_PEERS_TEXTS};
 
     #[test]
     fn the_bar_round_trips_to_its_unit_and_overflow_fails() {
@@ -484,9 +580,9 @@ mod tests {
 
     #[test]
     fn a_single_member_keeps_the_whole_score() {
-        assert_eq!(team_share(1), 1.0);
-        assert_eq!(team_share(0), 1.0);
-        assert!((team_share(3) - 1.0 / (1.0 + 3f64.ln())).abs() < 1e-12);
+        assert_eq!(credit_share(1), 1.0);
+        assert_eq!(credit_share(0), 1.0);
+        assert!((credit_share(3) - 1.0 / (1.0 + 3f64.ln())).abs() < 1e-12);
     }
 
     #[test]
@@ -515,31 +611,34 @@ mod tests {
                 citations: 400,
                 bar,
                 year: 2015,
-                team: 1,
+                credit_earners: 1,
             },
             Paper {
                 citations: 100,
                 bar,
                 year: 2005,
-                team: 3,
+                credit_earners: 3,
             },
             Paper {
                 citations: 150,
                 bar,
                 year: 2021,
-                team: 1,
+                credit_earners: 1,
             },
             Paper {
                 citations: 9,
                 bar: 0,
                 year: WORK_SCREEN.final_year,
-                team: 1,
+                credit_earners: 1,
             },
         ];
-        let s = summarize(papers.into_iter(), 2);
+        let mut seen = Vec::new();
+        let s = summarize(papers.into_iter(), 2, |p, s| seen.push((p.year, s)));
         let s150 = 1.5f64.sqrt();
+        assert_eq!(seen.len(), 3);
+        assert!(seen.contains(&(2021, s150)));
         assert_eq!(s.scored, 3);
-        assert!((s.weighted - (2.0 + team_share(3) + s150)).abs() < 1e-12);
+        assert!((s.total_score - (2.0 + credit_share(3) + s150)).abs() < 1e-12);
         assert!((s.top_mean - (2.0 + s150) / 2.0).abs() < 1e-12);
         assert_eq!(s.h_index, 4);
         assert_eq!(s.h_since, [3, 2]);
@@ -574,7 +673,16 @@ mod tests {
     #[test]
     fn the_methodology_texts_resolve_every_placeholder() {
         let vars = text_vars();
-        for t in [PAPER_SCORE_TEXTS, HIT_PAPER_TEXTS] {
+        let timeline = TimelineMetric::ALL.map(|m| *m.texts());
+        let texts = [
+            PAPER_SCORE_TEXTS,
+            HIT_PAPER_TEXTS,
+            RELATIVE_IMPACT_TEXTS,
+            STEADYING_TEXTS,
+            CREDIT_SHARE_TEXTS,
+            TIMELINE_PEERS_TEXTS,
+        ];
+        for t in texts.into_iter().chain(timeline) {
             for text in [t.label, t.meaning, t.rationale.unwrap_or("")] {
                 assert!(!fill(text, &vars).contains('{'), "{}: {text}", t.id);
             }

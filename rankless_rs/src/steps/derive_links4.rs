@@ -1,31 +1,43 @@
-use std::{io, sync::Arc};
+use std::{io, marker::PhantomData, sync::Arc};
 
 use dmove::{
-    para_multi_gen_run, BigId, Entity, LoadedIdMap, MarkedAttribute, NamespacedEntity,
-    UnsignedNumber, VarAttBuilder, VariableSizeAttribute, ET, MAA,
+    para_multi_gen_run, BigId, CompactEntity, Entity, LoadedIdMap, MarkedAttribute,
+    NamespacedEntity, UnsignedNumber, VarAttBuilder, VariableSizeAttribute, ET, MAA,
 };
 
 use crate::{
     common::{
-        reverse_id, CitRankLadderMarker, EmptyAttributeEntity, HIndexMarker, HIndexSinceMarker,
-        HitWorkMarker, MainWorkMarker, ScoredPaperCountMarker, TopMeanPaperScoreMarker,
-        WeightedPaperScoreMarker,
+        reverse_id, CitRankLadderMarker, CreditEarnersMarker, EmptyAttributeEntity, HIndexMarker,
+        HIndexSinceMarker, HitWorkMarker, MainWorkMarker, NumberedEntity, ScoreEraMarker,
+        ScoredPaperCountMarker, TimelineHitsMarker, TimelineMarker, TimelinePeerMarker,
+        TopMeanPaperScoreMarker, TotalPaperScoreMarker, WorldTimelineMarker, NET,
     },
+    expected::N_YEARS,
     gen::{
         a1_entity_mapping::{Authors, Countries, Institutions, Sources, Subfields, Topics, Works},
-        a2_init_atts::{WorkAnyAuthorships, WorkYears},
-        derive_links1::WorkInstitutions,
-        derive_links2::{WorkCitingCounts, WorkCountries},
+        a2_init_atts::{InstCountries, WorkYears},
+        derive_links2::WorkCitingCounts,
         derive_links3::{
             HitPapers, HitPapersCiteCounts, HitPapersDois, HitPapersNames, HitPapersWids, WorkBars,
         },
     },
     ladder,
-    metrics::{summarize, top_n, Paper, PaperSetSummary, H_SINCE},
+    metrics::{
+        credit_share, is_hit, paper_score, summarize, top_n, Paper, PaperSetSummary, H_SINCE,
+    },
     peers::{self, PeerCalculator},
-    steps::a1_entity_mapping::{YearInterface, Years},
-    CiteCountMarker, NameExtensionMarker, NameMarker, QuickestBox, QuickestNumbered, ReadIter,
-    Stowage, N_PEERS,
+    steps::{
+        a1_entity_mapping::{YearInterface, Years},
+        derive_links2::{
+            CreditEarner, CreditSharing, EraScores, WorkCreditEarners, ERA_SIZE, MIN_YEAR,
+            TIMELINE_ROOTS,
+        },
+    },
+    timeline::{
+        peer_embedding, TimelineRec, WorldTimeline, YearCounts, N_TIMELINE_PEERS, PEER_DIMS,
+    },
+    CiteCountMarker, NameExtensionMarker, NameMarker, PeerMarker, QuickestBox, QuickestNumbered,
+    ReadIter, SemanticIdMarker, Stowage, N_PEERS,
 };
 
 fn sorted_hit_papers<E>(
@@ -75,11 +87,14 @@ impl MarkedAttribute<NameExtensionMarker> for HitPapers {
     type AttributeEntity = EmptyAttributeEntity<String>;
 }
 
+impl CreditSharing for HitPapers {}
+
 // The per-work columns a paper is scored from.
 struct ScoreCols<'a> {
     bars: &'a [ET<WorkBars>],
     citations: &'a [ET<WorkCitingCounts>],
     years: &'a [ET<Years>],
+    credit_earners: &'a [WorkCreditEarners],
 }
 
 struct HitPaperPeerCtx {
@@ -87,13 +102,21 @@ struct HitPaperPeerCtx {
     cit_counts: Box<[ET<HitPapersCiteCounts>]>,
 }
 
+// A timeline root's entities placed by their recent papers and hit papers, searched within a pool
+// (an institution's country) when there is one.
+struct TimelinePeerCtx<E> {
+    basis: Box<[[f32; PEER_DIMS]]>,
+    pools: Option<Box<[usize]>>,
+    root: PhantomData<fn() -> E>,
+}
+
 impl ScoreCols<'_> {
-    fn paper(&self, wid: usize, team: Option<&[u16]>) -> Paper {
+    fn paper(&self, wid: usize, shared_among: Option<CreditEarner>) -> Paper {
         Paper {
             citations: self.citations[wid].to_usize() as u32,
             bar: self.bars[wid],
             year: YearInterface::reverse(self.years[wid]),
-            team: team.map_or(1, |t| t[wid] as usize),
+            credit_earners: shared_among.map_or(1, |earner| self.credit_earners[wid].count(earner)),
         }
     }
 }
@@ -124,6 +147,25 @@ impl PeerCalculator for HitPaperPeerCtx {
 
     fn pair_distance(&self, a: usize, b: usize) -> f64 {
         (self.ln_cites(a) - self.ln_cites(b)).powi(2) as f64
+    }
+}
+
+impl<E: NumberedEntity> PeerCalculator for TimelinePeerCtx<E> {
+    type E = E;
+    type EmbBasis = [f32; PEER_DIMS];
+    const N_CANDIDATES: usize = N_TIMELINE_PEERS;
+
+    fn get_embedding_basis(&self) -> Box<[Self::EmbBasis]> {
+        self.basis.clone()
+    }
+
+    fn pair_distance(&self, a: usize, b: usize) -> f64 {
+        let (a, b) = (&self.basis[a], &self.basis[b]);
+        a.iter().zip(b).map(|(x, y)| f64::from(x - y).powi(2)).sum()
+    }
+
+    fn pool_key(&self, ind: usize) -> usize {
+        self.pools.as_ref().map_or(0, |p| p[ind])
     }
 }
 
@@ -168,49 +210,67 @@ pub fn main(stowage: Stowage) -> io::Result<()> {
 // Every score-based column of every peer root, one `summarize` per entity.
 fn score_roots(stowage: &Stowage, citations: &[ET<WorkCitingCounts>], years: &[ET<Years>]) {
     let bars = stowage.get_entity_interface::<WorkBars, QuickestBox>();
+    let credit_earners = stowage.get_marked_interface::<Works, CreditEarnersMarker, QuickestBox>();
     let cols = ScoreCols {
         bars: &bars,
         citations,
         years,
+        credit_earners: &credit_earners,
     };
-    let author_teams = team_sizes(
-        stowage
-            .get_entity_interface::<WorkAnyAuthorships, ReadIter>()
-            .map(|r| r.len()),
-    );
-    let inst_teams = team_sizes(
-        stowage
-            .get_entity_interface::<WorkInstitutions, ReadIter>()
-            .map(|r| r.len()),
-    );
-    // A work's country list keeps a 0 for an institution without a country, which is no member.
-    let country_teams = team_sizes(
-        stowage
-            .get_entity_interface::<WorkCountries, ReadIter>()
-            .map(|r| r.iter().filter(|c| c.to_usize() != 0).count()),
-    );
     let cols = &cols;
     std::thread::scope(|s| {
-        s.spawn(|| score_root::<Authors>(stowage, cols, Some(&author_teams), false));
-        s.spawn(|| score_root::<Institutions>(stowage, cols, Some(&inst_teams), true));
-        s.spawn(|| score_root::<Countries>(stowage, cols, Some(&country_teams), true));
-        s.spawn(|| score_root::<Subfields>(stowage, cols, None, true));
-        score_root::<Sources>(stowage, cols, None, true);
+        s.spawn(|| score_root::<Authors>(stowage, cols, false));
+        s.spawn(|| {
+            let hits = score_root::<Institutions>(stowage, cols, true);
+            let countries = stowage.get_entity_interface::<InstCountries, QuickestBox>();
+            let pools = countries.iter().map(|c| c.to_usize()).collect();
+            timeline_root::<Institutions>(stowage, hits, TimelinePeers::Pooled(Some(pools)));
+        });
+        s.spawn(|| {
+            let hits = score_root::<Countries>(stowage, cols, true);
+            timeline_root::<Countries>(stowage, hits, TimelinePeers::Pooled(None));
+        });
+        s.spawn(|| score_root::<Subfields>(stowage, cols, true));
+        s.spawn(|| world_timeline(stowage, cols));
+        let hits = score_root::<Sources>(stowage, cols, true);
+        let peers = stowage.get_marked_interface::<Sources, PeerMarker, QuickestBox>();
+        timeline_root::<Sources>(stowage, hits, TimelinePeers::Among(peers));
     });
 }
 
-// `team` holds each work's member count of the root's kind, None for a root without a weighted
-// total; `since` adds the recent h-indices; a root without a Top-N gets no top mean.
-fn score_root<E>(stowage: &Stowage, cols: &ScoreCols, team: Option<&[u16]>, since: bool)
+// A root that shares credit gets a total paper score, also by publication year over the era;
+// `since` adds the recent h-indices; a root without a Top-N gets no top mean. Returns a timeline
+// root's hit papers by publication year, nothing for another root.
+fn score_root<E>(stowage: &Stowage, cols: &ScoreCols, since: bool) -> Vec<YearCounts>
 where
-    E: Entity + MarkedAttribute<MainWorkMarker>,
+    E: CreditSharing + MarkedAttribute<MainWorkMarker>,
     MAA<E, MainWorkMarker>: Entity<T = Box<[ET<Works>]>> + NamespacedEntity + VariableSizeAttribute,
 {
+    let shares_credit = E::SHARED_AMONG.is_some();
     let n = top_n(E::NAME).unwrap_or(0);
-    let sums: Vec<PaperSetSummary> = stowage
-        .get_entity_interface::<MAA<E, MainWorkMarker>, ReadIter>()
-        .map(|ws| summarize(ws.iter().map(|w| cols.paper(w.to_usize(), team)), n))
-        .collect();
+    let timeline = TIMELINE_ROOTS.contains(&E::NAME);
+    let (mut eras, mut hits): (Vec<EraScores>, Vec<YearCounts>) = (Vec::new(), Vec::new());
+    let mut sums: Vec<PaperSetSummary> = Vec::new();
+    for ws in stowage.get_entity_interface::<MAA<E, MainWorkMarker>, ReadIter>() {
+        let (mut era, mut by_year): ([f64; ERA_SIZE], YearCounts) = ([0.0; ERA_SIZE], [0; N_YEARS]);
+        let papers = ws.iter().map(|w| cols.paper(w.to_usize(), E::SHARED_AMONG));
+        sums.push(summarize(papers, n, |p, s| {
+            let y = YearInterface::parse(p.year).to_usize();
+            if let Some(e) = y.checked_sub(MIN_YEAR).and_then(|i| era.get_mut(i)) {
+                *e += s * credit_share(p.credit_earners);
+            }
+            by_year[y] += u32::from(is_hit(s));
+        }));
+        if shares_credit {
+            eras.push(era.map(|e| e as f32));
+        }
+        if timeline {
+            hits.push(by_year);
+        }
+    }
+    if shares_credit {
+        stowage.ditf::<ScoreEraMarker, E, _>(eras, "score-era");
+    }
     stowage.ditf::<ScoredPaperCountMarker, E, u32>(
         sums.iter().map(|s| s.scored).collect(),
         "scored-paper-count",
@@ -222,10 +282,10 @@ where
             "h-index-since",
         );
     }
-    if team.is_some() {
-        stowage.ditf::<WeightedPaperScoreMarker, E, f32>(
-            sums.iter().map(|s| s.weighted as f32).collect(),
-            "weighted-paper-score",
+    if shares_credit {
+        stowage.ditf::<TotalPaperScoreMarker, E, f32>(
+            sums.iter().map(|s| s.total_score as f32).collect(),
+            "total-paper-score",
         );
     }
     if n > 0 {
@@ -234,10 +294,64 @@ where
             "top-mean-paper-score",
         );
     }
+    hits
 }
 
-fn team_sizes(counts: impl Iterator<Item = usize>) -> Box<[u16]> {
-    counts
-        .map(|n| u16::try_from(n).expect("a work's team fits u16"))
-        .collect()
+// Where a timeline root's peers come from: searched among the entities with a page, within each
+// one's pool where there are pools, or picked from each entity's stored peers, which match a source's
+// fields where no single subfield does.
+enum TimelinePeers<E: NumberedEntity> {
+    Pooled(Option<Box<[usize]>>),
+    Among(Box<[[NET<E>; N_PEERS]]>),
+}
+
+// A timeline root's hit papers by year and its timeline peers.
+fn timeline_root<E>(stowage: &Stowage, hits: Vec<YearCounts>, source: TimelinePeers<E>)
+where
+    E: NumberedEntity + MarkedAttribute<TimelineMarker> + MarkedAttribute<SemanticIdMarker>,
+    MAA<E, TimelineMarker>: Entity<T = TimelineRec> + NamespacedEntity + CompactEntity,
+    MAA<E, SemanticIdMarker>: Entity<T = String> + NamespacedEntity + VariableSizeAttribute,
+{
+    let recs = stowage.get_marked_interface::<E, TimelineMarker, QuickestBox>();
+    let mut ctx = TimelinePeerCtx::<E> {
+        basis: recs
+            .iter()
+            .zip(&hits)
+            .map(|(r, h)| peer_embedding(&r.papers, h))
+            .collect(),
+        pools: None,
+        root: PhantomData,
+    };
+    let peers = match source {
+        TimelinePeers::Pooled(pools) => {
+            // Pool 0 is an institution without a country, which has none to search within.
+            let pooled = |i: usize| pools.as_ref().map_or(true, |p| p[i] != 0);
+            let filter: Vec<bool> = stowage
+                .get_entity_interface::<MAA<E, SemanticIdMarker>, ReadIter>()
+                .enumerate()
+                .map(|(i, sem)| !sem.is_empty() && pooled(i))
+                .collect();
+            ctx.pools = pools;
+            let papers: Vec<u32> = recs.iter().map(|r| r.papers.iter().sum()).collect();
+            peers::nearest_peers::<PEER_DIMS, N_TIMELINE_PEERS, _, _>(&ctx, &filter, &papers)
+        }
+        TimelinePeers::Among(candidates) => peers::nearest_among(&ctx, &candidates),
+    };
+    stowage.ditf::<TimelinePeerMarker, E, _>(peers, "timeline-peers");
+    stowage.ditf::<TimelineHitsMarker, E, _>(hits, "timeline-hits");
+}
+
+// The world's papers and hit papers by publication year, one record on `Years`.
+fn world_timeline(stowage: &Stowage, cols: &ScoreCols) {
+    let mut world = WorldTimeline {
+        papers: [0; N_YEARS],
+        hits: [0; N_YEARS],
+    };
+    for w in 0..cols.years.len() {
+        let p = cols.paper(w, None);
+        let y = cols.years[w].to_usize();
+        world.papers[y] += 1;
+        world.hits[y] += u32::from(paper_score(p.citations, p.bar).is_some_and(is_hit));
+    }
+    stowage.ditf::<WorldTimelineMarker, Years, _>(vec![world], "world-timeline");
 }

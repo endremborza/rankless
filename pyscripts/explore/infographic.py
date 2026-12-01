@@ -71,7 +71,7 @@ from mcp_server import MAIN_DOMAIN, RENDER_URL, resolve_backend
 from mcp_server.cards import KINDS
 from mcp_server.response_shaping import plain
 from pyscripts.paths import asset
-from wire.rankless_rs.metrics import PAPER_SCORE
+from wire.rankless_rs.metrics import HIT_PAPER_ID, PAPER_SCORE
 from wire.rankless_server.responses import METHODOLOGY, TREE_SPECS
 
 Svg = list[str]
@@ -112,7 +112,7 @@ FINAL_YEAR = METHODOLOGY["workScreen"]["finalYear"]
 TEAM_LIMIT = METHODOLOGY["workScreen"]["teamLimit"]
 SINCE_ALL = TREE_SPECS["yearBreaks"][0]
 TOP = f"{PAPER_SCORE['topShare'] * 100:g}%"
-_HIT = next(t for t in METHODOLOGY["texts"] if t["id"] == "hit_paper")
+_HIT = next(t for t in METHODOLOGY["texts"] if t["id"] == HIT_PAPER_ID)
 HIT_MEANING = f"{_HIT['label']}: {_HIT['meaning']}"
 JOURNAL = {"Proceedings of the National Academy of Sciences": "PNAS"}
 # A tree band's label, when the journal's full name does not fit the band, is its ISO 4

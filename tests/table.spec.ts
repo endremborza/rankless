@@ -78,7 +78,7 @@ test(`ranks the whole cohort from the picker and pages past the first ${TABLE_PA
 	expect(r.length).toBe(TABLE_PAGE_SIZE);
 	expect(r[0]).toBe(1);
 	expect(ranksValid(r)).toBeTruthy();
-	expect(nonIncreasing(await column(page, 'Weighted total paper score'))).toBeTruthy();
+	expect(nonIncreasing(await column(page, 'Total paper score'))).toBeTruthy();
 
 	await page.getByLabel('Rank', { exact: true }).selectOption('top_mean');
 	await page.waitForURL(/sort=top_mean/);
@@ -121,7 +121,7 @@ test('a header click sorts the loaded rows only and leaves the ranking alone', a
 	expect(nonIncreasing(await column(page, 'Papers'))).toBeTruthy();
 	expect(sorted(await ranks(page))).toEqual(before);
 	expect(page.url()).not.toMatch(/sort=/);
-	await expect(page.locator('th.ranked')).toContainText('Weighted total paper score');
+	await expect(page.locator('th.ranked')).toContainText('Total paper score');
 	await page.locator('thead th', { hasText: /^Papers/ }).click();
 	expect(nonDecreasing(await column(page, 'Papers'))).toBeTruthy();
 	expect(sorted(await ranks(page))).toEqual(before);

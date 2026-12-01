@@ -52,7 +52,11 @@ class ValueTypeEntities(TypedDict):
     entity: str
 
 
-type ValueType = ValueTypeCount | ValueTypeScore | ValueTypeShare | ValueTypeYear | ValueTypeEntity | ValueTypeEntities
+class ValueTypeMultiple(TypedDict):
+    type: Literal["multiple"]
+
+
+type ValueType = ValueTypeCount | ValueTypeScore | ValueTypeShare | ValueTypeYear | ValueTypeEntity | ValueTypeEntities | ValueTypeMultiple
 
 
 type Param = Literal["subfield", "country", "window"]

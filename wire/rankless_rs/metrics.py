@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Final, TypedDict
 
+from .timeline import TimelineSpec
+
 
 PAPER_SCORE: Final[PaperScore] = {"barScale": 4, "hitMultiple": 1.5, "sfYearMinPapers": 400, "topShare": 0.01, "wSf": 0.005, "wSfYear": 0.895, "wYear": 0.1}
 TOP_N: Final = (("sources", 1000), ("institutions", 2000), ("countries", 2000), ("authors", 20))
@@ -12,6 +14,9 @@ MAX_SHARED_PAPERS: Final = 251
 MIN_PAGE_PAPERS: Final = 2
 MIN_PAGE_CITATIONS: Final = 2
 SPEC_CORR_RATE: Final = 0.45
+STEADYING: Final[Steadying] = {"citations": 50.0, "papers": 20.0}
+PAPER_SCORE_ID: Final = "paper_score"
+HIT_PAPER_ID: Final = "hit_paper"
 
 
 class PaperScore(TypedDict):
@@ -22,6 +27,11 @@ class PaperScore(TypedDict):
     wSf: float
     wSfYear: float
     wYear: float
+
+
+class Steadying(TypedDict):
+    citations: float
+    papers: float
 
 
 class WorkScreen(TypedDict):
@@ -39,6 +49,8 @@ class Methodology(TypedDict):
     ladderPctBands: list[float]
     paperScore: PaperScore
     specCorrRate: float
+    steadying: Steadying
+    timeline: TimelineSpec
     topN: list[tuple[str, int]]
     topicScoreShare: float
     workScreen: WorkScreen

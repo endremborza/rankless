@@ -4,6 +4,8 @@
 //! loaded: a metric exists where its columns do, and is global where those columns fit a
 //! cohort-wide scan. Nothing about a root is typed here but its default ordering.
 
+use std::ops::RangeInclusive;
+
 use dmove::UnsignedNumber;
 use rankless_rs::{
     gen::{
@@ -11,12 +13,20 @@ use rankless_rs::{
         derive_links3::HitPapers,
     },
     metrics::{
-        field_score, fill, text_vars, top_n, Level, Texts, HIT_PAPER_TEXTS, H_SINCE,
-        PAPER_SCORE_TEXTS,
+        field_score, fill, steadied, steadied_share, text_vars, top_n, Level, Texts,
+        CREDIT_SHARE_TEXTS, HIT_PAPER_TEXTS, H_SINCE, PAPER_SCORE_TEXTS, RELATIVE_IMPACT_TEXTS,
+        STEADYING, STEADYING_TEXTS,
     },
     steps::{
         a1_entity_mapping::{RawYear, YearInterface, Years},
-        derive_links2::{EraRec, MAX_YEAR, MIN_YEAR, N_AFF_COUNTRIES},
+        derive_links2::{
+            EraRec, EraScores, SharedCreditImpactEra, SharedCreditImpactTotal, MAX_YEAR, MIN_YEAR,
+            N_AFF_COUNTRIES,
+        },
+    },
+    timeline::{
+        TIMELINE_HIT_SHARE_TEXTS, TIMELINE_PAPER_SHARE_TEXTS, TIMELINE_PEERS_TEXTS,
+        TIMELINE_RELATIVE_IMPACT_TEXTS,
     },
 };
 use serde::Serialize;
@@ -33,12 +43,24 @@ pub const CITATIONS: &str = "citations";
 pub const PAPERS: &str = "papers";
 pub const HIT_PAPERS: &str = "hit_papers";
 pub const HIT_RATE: &str = "hit_rate";
-pub const WEIGHTED_PAPER_SCORE: &str = "weighted_paper_score";
+pub const TOTAL_PAPER_SCORE: &str = "total_paper_score";
 pub const TOP_MEAN: &str = "top_mean";
 pub const H_INDEX: &str = "h_index";
 pub const H_INDEX_SINCE: [&str; H_SINCE.len()] = ["h_index_since_2010", "h_index_since_2020"];
 pub const POPULATION: &str = "population";
-pub const WEIGHTED_PAPER_SCORE_PER_CAPITA: &str = "weighted_paper_score_per_capita";
+pub const RELATIVE_IMPACT: &str = RELATIVE_IMPACT_TEXTS.id;
+pub const RELATIVE_IMPACT_RAW: &str = "relative_impact_raw";
+pub const RELATIVE_IMPACT_WHOLE_CREDIT: &str = "relative_impact_whole_credit";
+pub const RELATIVE_IMPACT_WHOLE_CREDIT_RAW: &str = "relative_impact_whole_credit_raw";
+pub const WINDOW_RELATIVE_IMPACT: &str = "window_relative_impact";
+pub const WINDOW_RELATIVE_IMPACT_RAW: &str = "window_relative_impact_raw";
+pub const WINDOW_RELATIVE_IMPACT_WHOLE_CREDIT: &str = "window_relative_impact_whole_credit";
+pub const WINDOW_RELATIVE_IMPACT_WHOLE_CREDIT_RAW: &str = "window_relative_impact_whole_credit_raw";
+pub const WINDOW_PAPER_SCORE: &str = "window_paper_score";
+pub const FIELD_RELATIVE_IMPACT: &str = "field_relative_impact";
+pub const FIELD_RELATIVE_IMPACT_RAW: &str = "field_relative_impact_raw";
+pub const STEADIED_HIT_RATE: &str = "steadied_hit_rate";
+pub const TOTAL_PAPER_SCORE_PER_CAPITA: &str = "total_paper_score_per_capita";
 pub const HIT_PAPERS_PER_CAPITA: &str = "hit_papers_per_capita";
 pub const PAPER_SCORE: &str = PAPER_SCORE_TEXTS.id;
 pub const YEAR_CENTROID: &str = "year_centroid";
@@ -58,6 +80,55 @@ pub const ERA: (RawYear, RawYear) = (
 );
 
 const READ: &[Column] = &[];
+
+// The relative impacts read without the pad, beside their steadied values.
+const UNSTEADIED_TWINS: [&str; 5] = [
+    RELATIVE_IMPACT_RAW,
+    RELATIVE_IMPACT_WHOLE_CREDIT_RAW,
+    WINDOW_RELATIVE_IMPACT_RAW,
+    WINDOW_RELATIVE_IMPACT_WHOLE_CREDIT_RAW,
+    FIELD_RELATIVE_IMPACT_RAW,
+];
+
+const UNSTEADIED: &str = "Unsteadied, to read beside the steadied value.";
+// What the window and field relative impacts divide, the sentence each one's steadied and
+// unsteadied twins share; the all-time one's is the `impact_all_time` text variable.
+const IMPACT_WINDOW: &str = "The citations received in the year window over what the entity's papers usually draw in those years";
+const IMPACT_FIELD: &str = "Citations from papers in the chosen field over what the entity's papers would draw from it if the field cited every paper alike";
+
+const RELATIVE_IMPACT_DECL: MetricDecl = MetricDecl {
+    id: RELATIVE_IMPACT,
+    label: RELATIVE_IMPACT_TEXTS.label,
+    header: None,
+    meaning: "{impact_all_time}: 1× is typical, 2× twice that.{credit_sharing} {steadying}",
+    rationale: RELATIVE_IMPACT_TEXTS.rationale,
+    value: ValueType::Multiple,
+    param: None,
+    reads: &[Column::ImpactTotals],
+    cost: Cost::Read,
+    profile: None,
+};
+
+const WINDOW_RELATIVE_IMPACT_DECL: MetricDecl = MetricDecl {
+    id: WINDOW_RELATIVE_IMPACT,
+    label: "Relative impact in a year window",
+    header: Some("Relative impact {window}"),
+    meaning: "{impact_window}: every paper published by the window's end counts against papers of its fields and age.{credit_sharing} {steadying}",
+    param: Some(Param::Window),
+    reads: &[Column::ImpactEra],
+    ..RELATIVE_IMPACT_DECL
+};
+
+const FIELD_RELATIVE_IMPACT_DECL: MetricDecl = MetricDecl {
+    id: FIELD_RELATIVE_IMPACT,
+    label: "Field relative impact",
+    header: Some("{subfield} relative impact"),
+    meaning: "{impact_field}: 1× is typical. Ranks the entities of one field by the attention they draw from it for what their papers are. {whole_credit} {steadying}",
+    rationale: None,
+    param: Some(Param::Subfield),
+    reads: &[Column::SubfieldCiting, Column::ImpactTotals],
+    ..RELATIVE_IMPACT_DECL
+};
 
 const H_INDEX_SINCE_DECL: MetricDecl = MetricDecl {
     id: H_INDEX_SINCE[0],
@@ -128,14 +199,50 @@ pub const METRICS: &[MetricDecl] = &[
         profile: None,
     },
     MetricDecl {
-        id: WEIGHTED_PAPER_SCORE,
-        label: "Weighted total paper score",
+        id: TOTAL_PAPER_SCORE,
+        label: "Total paper score",
         header: None,
-        meaning: "Sum of the paper scores of the entity's papers. A paper with several {members} counts for each of them on a softened scale: with n of them, each is credited 1 / (1 + ln n) of its score.",
-        rationale: Some("Everything the entity amassed. A shared paper is divided on a softened scale, so large collaborations still count rather than being divided away."),
+        meaning: "Sum of the paper scores of the entity's papers.{credit_sharing}",
+        rationale: Some("Everything the entity amassed."),
         value: ValueType::Score,
         param: None,
-        reads: &[Column::WeightedPaperScore],
+        reads: &[Column::TotalPaperScore],
+        cost: Cost::Read,
+        profile: None,
+    },
+    RELATIVE_IMPACT_DECL,
+    MetricDecl {
+        id: RELATIVE_IMPACT_RAW,
+        label: "Relative impact, unsteadied",
+        meaning: "{impact_all_time}.{credit_sharing} {unsteadied}",
+        rationale: None,
+        ..RELATIVE_IMPACT_DECL
+    },
+    MetricDecl {
+        id: RELATIVE_IMPACT_WHOLE_CREDIT,
+        label: "Relative impact, whole credit",
+        meaning: "{impact_all_time}: 1× is typical. {whole_credit} {steadying}",
+        rationale: None,
+        reads: &[Column::Citations, Column::ImpactTotalsWholeCredit],
+        ..RELATIVE_IMPACT_DECL
+    },
+    MetricDecl {
+        id: RELATIVE_IMPACT_WHOLE_CREDIT_RAW,
+        label: "Relative impact, whole credit, unsteadied",
+        meaning: "{impact_all_time}. {whole_credit} {unsteadied}",
+        rationale: None,
+        reads: &[Column::Citations, Column::ImpactTotalsWholeCredit],
+        ..RELATIVE_IMPACT_DECL
+    },
+    MetricDecl {
+        id: STEADIED_HIT_RATE,
+        label: "Steadied hit rate",
+        header: None,
+        meaning: "The hit rate counted as if the entity had {steady_papers} more scored papers at the pooled hit rate of its kind.",
+        rationale: Some("Reads beside the plain hit rate: a small specialist no longer tops it on a handful of papers."),
+        value: ValueType::Share,
+        param: None,
+        reads: &[Column::HitPapers, Column::ScoredPapers],
         cost: Cost::Read,
         profile: None,
     },
@@ -182,14 +289,14 @@ pub const METRICS: &[MetricDecl] = &[
         profile: None,
     },
     MetricDecl {
-        id: WEIGHTED_PAPER_SCORE_PER_CAPITA,
-        label: "Weighted total paper score per capita",
+        id: TOTAL_PAPER_SCORE_PER_CAPITA,
+        label: "Total paper score per capita",
         header: None,
-        meaning: "The weighted total paper score per million inhabitants.",
+        meaning: "The total paper score per million inhabitants.",
         rationale: Some("Output for the size of the population."),
         value: ValueType::Score,
         param: None,
-        reads: &[Column::WeightedPaperScore, Column::Population],
+        reads: &[Column::TotalPaperScore, Column::Population],
         cost: Cost::Read,
         profile: None,
     },
@@ -253,6 +360,14 @@ pub const METRICS: &[MetricDecl] = &[
         cost: Cost::Read,
         profile: None,
     },
+    FIELD_RELATIVE_IMPACT_DECL,
+    MetricDecl {
+        id: FIELD_RELATIVE_IMPACT_RAW,
+        label: "Field relative impact, unsteadied",
+        header: Some("{subfield} relative impact, unsteadied"),
+        meaning: "{impact_field}. {whole_credit} {unsteadied}",
+        ..FIELD_RELATIVE_IMPACT_DECL
+    },
     MetricDecl {
         id: FIELD_SHARE,
         label: "Field share",
@@ -288,6 +403,45 @@ pub const METRICS: &[MetricDecl] = &[
         reads: &[Column::YearlyCites],
         cost: Cost::Read,
         profile: None,
+    },
+    MetricDecl {
+        id: WINDOW_PAPER_SCORE,
+        label: "Total paper score in a year window",
+        header: Some("Paper score {window}"),
+        meaning: "Sum of the paper scores of the entity's papers published in the year window, each counted with its credit share, as in the total paper score.",
+        rationale: Some("The volume beside the window's relative impact: how much well-cited work the entity published then."),
+        value: ValueType::Score,
+        param: Some(Param::Window),
+        reads: &[Column::ScoreEra],
+        cost: Cost::Read,
+        profile: None,
+    },
+    WINDOW_RELATIVE_IMPACT_DECL,
+    MetricDecl {
+        id: WINDOW_RELATIVE_IMPACT_RAW,
+        label: "Relative impact in a year window, unsteadied",
+        header: Some("Relative impact {window}, unsteadied"),
+        meaning: "{impact_window}.{credit_sharing} {unsteadied}",
+        rationale: None,
+        ..WINDOW_RELATIVE_IMPACT_DECL
+    },
+    MetricDecl {
+        id: WINDOW_RELATIVE_IMPACT_WHOLE_CREDIT,
+        label: "Relative impact in a year window, whole credit",
+        header: Some("Relative impact {window}, whole credit"),
+        meaning: "{impact_window}: 1× is typical. {whole_credit} {steadying}",
+        rationale: None,
+        reads: &[Column::YearlyCites, Column::ImpactEraWholeCredit],
+        ..WINDOW_RELATIVE_IMPACT_DECL
+    },
+    MetricDecl {
+        id: WINDOW_RELATIVE_IMPACT_WHOLE_CREDIT_RAW,
+        label: "Relative impact in a year window, whole credit, unsteadied",
+        header: Some("Relative impact {window}, whole credit, unsteadied"),
+        meaning: "{impact_window}. {whole_credit} {unsteadied}",
+        rationale: None,
+        reads: &[Column::YearlyCites, Column::ImpactEraWholeCredit],
+        ..WINDOW_RELATIVE_IMPACT_DECL
     },
     MetricDecl {
         id: CITED_FROM,
@@ -406,6 +560,8 @@ pub enum ValueType {
     Year,
     Entity(&'static str),
     Entities(&'static str),
+    // A ratio to an expectation, read as a multiple of it.
+    Multiple,
 }
 
 // The papers a column reads, by publication year, which a metric's meaning ends by stating.
@@ -438,7 +594,7 @@ pub enum Column {
     Citations,
     HitPapers,
     ScoredPapers,
-    WeightedPaperScore,
+    TotalPaperScore,
     TopMean,
     HIndex,
     HIndexSince(usize),
@@ -450,6 +606,13 @@ pub enum Column {
     YearlyCites,
     Countries,
     City,
+    // The relative impact's records, with shared credit where the root shares it; the whole-credit
+    // twins exist only there.
+    ImpactTotals,
+    ImpactTotalsWholeCredit,
+    ImpactEra,
+    ImpactEraWholeCredit,
+    ScoreEra,
 }
 
 impl MetricDecl {
@@ -486,12 +649,12 @@ impl MetricDecl {
                 0 => 0.0,
                 p => cols.hit_counts[dm] as f64 / p as f64,
             }),
-            (WEIGHTED_PAPER_SCORE, _) => num(cols.weighted_paper_scores.as_ref()?[dm] as f64),
+            (TOTAL_PAPER_SCORE, _) => num(cols.total_paper_scores.as_ref()?[dm] as f64),
             (TOP_MEAN, _) => num(cols.top_means.as_ref()?[dm] as f64),
             (H_INDEX, _) => num(cols.h_indices.as_ref()?[dm] as f64),
             (POPULATION, _) => num(cols.population.as_ref()?[dm] as f64),
-            (WEIGHTED_PAPER_SCORE_PER_CAPITA, _) => num(per_million(
-                cols.weighted_paper_scores.as_ref()?[dm] as f64,
+            (TOTAL_PAPER_SCORE_PER_CAPITA, _) => num(per_million(
+                cols.total_paper_scores.as_ref()?[dm] as f64,
                 cols.population.as_ref()?[dm],
             )?),
             (HIT_PAPERS_PER_CAPITA, _) => num(per_million(
@@ -513,6 +676,34 @@ impl MetricDecl {
                     c => fc as f64 / c as f64,
                 })
             }
+            (RELATIVE_IMPACT | RELATIVE_IMPACT_RAW, _) => ratio(cols.impact(dm, false), self.pad()),
+            (RELATIVE_IMPACT_WHOLE_CREDIT | RELATIVE_IMPACT_WHOLE_CREDIT_RAW, _)
+                if cols.shares_credit() =>
+            {
+                ratio(cols.impact(dm, true), self.pad())
+            }
+            (WINDOW_RELATIVE_IMPACT | WINDOW_RELATIVE_IMPACT_RAW, Arg::Window(from, to)) => {
+                ratio(cols.window_impact(dm, from, to, false), self.pad())
+            }
+            (
+                WINDOW_RELATIVE_IMPACT_WHOLE_CREDIT | WINDOW_RELATIVE_IMPACT_WHOLE_CREDIT_RAW,
+                Arg::Window(from, to),
+            ) if cols.shares_credit() => ratio(cols.window_impact(dm, from, to, true), self.pad()),
+            (WINDOW_PAPER_SCORE, Arg::Window(from, to)) => {
+                num(cols.window_score(dm, from, to)? as f64)
+            }
+            (FIELD_RELATIVE_IMPACT | FIELD_RELATIVE_IMPACT_RAW, Arg::Subfield(sf)) => {
+                let expected =
+                    f64::from(cols.expected_totals[dm]) * f64::from(gets.citing_share[sf]);
+                ratio((cols.field_citations(dm, sf)? as f64, expected), self.pad())
+            }
+            (STEADIED_HIT_RATE, _) => steadied_share(
+                cols.hit_counts[dm] as f64,
+                cols.scored_papers[dm] as f64,
+                cols.pooled_hit_rate,
+                STEADYING.papers,
+            )
+            .map(Value::Num),
             (WINDOW_PAPERS, Arg::Window(from, to)) => num(cols.window_sums(dm, from, to).0 as f64),
             (WINDOW_CITATIONS, Arg::Window(from, to)) => {
                 num(cols.window_sums(dm, from, to).1 as f64)
@@ -528,6 +719,15 @@ impl MetricDecl {
         }
     }
 
+    // The citations a relative-impact read is padded with: none for an unsteadied twin.
+    fn pad(&self) -> f64 {
+        if UNSTEADIED_TWINS.contains(&self.id) {
+            0.0
+        } else {
+            STEADYING.citations
+        }
+    }
+
     // The papers the metric reads: those of its first column that is a reading over papers, every
     // indexed paper for a walk; None for a metric that reads no paper set.
     pub fn covers(&self) -> Option<Coverage> {
@@ -539,9 +739,13 @@ impl MetricDecl {
 
     // The texts as `root` shows them: the constants filled in, a header's parameter left for the
     // client.
-    pub fn texts(&self, root: &str) -> MetricTexts {
+    pub fn texts(&self, root: &str, shares_credit: bool) -> MetricTexts {
         let mut vars = vars();
-        vars.push(("members", root.to_string()));
+        vars.push(("credit_sharing", credit_sharing(root, shares_credit)));
+        vars.push((
+            "whole_credit",
+            format!("Every paper counts whole for each of its {root}."),
+        ));
         if let Some(n) = top_n(root) {
             vars.push(("n", n.to_string()));
         }
@@ -592,11 +796,13 @@ impl Column {
         Some(match self {
             Self::Papers | Self::Citations | Self::HIndex | Self::YearCentroid => Coverage::Indexed,
             Self::SubfieldCiting => Coverage::Indexed,
-            Self::HitPapers | Self::ScoredPapers | Self::WeightedPaperScore | Self::TopMean => {
+            Self::HitPapers | Self::ScoredPapers | Self::TotalPaperScore | Self::TopMean => {
                 Coverage::Scored
             }
             Self::HIndexSince(_) => Coverage::Since,
             Self::YearlyPapers | Self::YearlyCites => Coverage::Era,
+            Self::ImpactTotals | Self::ImpactTotalsWholeCredit => Coverage::Indexed,
+            Self::ImpactEra | Self::ImpactEraWholeCredit | Self::ScoreEra => Coverage::Era,
             Self::Population | Self::PaperScore | Self::Countries | Self::City => return None,
         })
     }
@@ -634,14 +840,56 @@ impl RootColumns {
     // citations are written in full, so the paper side is looked up and the citation side indexed.
     pub fn era_slices(&self, dm: usize, from: RawYear, to: RawYear) -> (&[u32], &[u32]) {
         const EMPTY: &[u32] = &[];
-        if from > to {
+        let Some(r) = era_range(from, to) else {
             return (EMPTY, EMPTY);
-        }
-        let (cf, ct) = ((from - ERA.0) as usize, (to - ERA.0) as usize);
+        };
         (
-            self.yearly_papers.get(dm).map_or(EMPTY, |y| &y[cf..=ct]),
-            &self.yearly_cites[dm][cf..=ct],
+            self.yearly_papers.get(dm).map_or(EMPTY, |y| &y[r.clone()]),
+            &self.yearly_cites[dm][r],
         )
+    }
+
+    pub fn shares_credit(&self) -> bool {
+        self.shared_credit_impact.is_some()
+    }
+
+    // A relative impact's all-time citations received and expected, with shared credit where the
+    // root shares it and `whole_credit` is not asked for.
+    pub fn impact(&self, dm: usize, whole_credit: bool) -> (f64, f64) {
+        match self.shared_credit_impact.as_ref().filter(|_| !whole_credit) {
+            Some(t) => (t.totals[dm].observed.into(), t.totals[dm].expected.into()),
+            None => (self.citations[dm].into(), self.expected_totals[dm].into()),
+        }
+    }
+
+    // The same over a year window, from the era records.
+    pub fn window_impact(
+        &self,
+        dm: usize,
+        from: RawYear,
+        to: RawYear,
+        whole_credit: bool,
+    ) -> (f64, f64) {
+        let Some(r) = era_range(from, to) else {
+            return (0.0, 0.0);
+        };
+        let sum = |xs: &[f32]| -> f64 { xs.iter().map(|&x| f64::from(x)).sum() };
+        match self.shared_credit_impact.as_ref().filter(|_| !whole_credit) {
+            Some(t) => {
+                let era = t.era.row(dm);
+                (sum(&era.observed[r.clone()]), sum(&era.expected[r]))
+            }
+            None => (
+                self.window_sums(dm, from, to).1.into(),
+                sum(&self.expected_era.row(dm)[r]),
+            ),
+        }
+    }
+
+    // The total paper score of the papers published in the window, where the root has one.
+    pub fn window_score(&self, dm: usize, from: RawYear, to: RawYear) -> Option<f32> {
+        let scores = self.score_era.as_ref()?;
+        Some(era_range(from, to).map_or(0.0, |r| scores.row(dm)[r].iter().sum()))
     }
 
     // (papers, citations) in the window, without the yearly series.
@@ -655,7 +903,7 @@ impl RootColumns {
         let n = self.papers.len();
         Some(match c {
             Column::Papers | Column::Citations | Column::HitPapers | Column::ScoredPapers => n * 4,
-            Column::WeightedPaperScore => self.weighted_paper_scores.as_ref()?.len() * 4,
+            Column::TotalPaperScore => self.total_paper_scores.as_ref()?.len() * 4,
             Column::TopMean => self.top_means.as_ref()?.len() * 4,
             Column::HIndex => self.h_indices.as_ref()?.len() * 4,
             Column::HIndexSince(_) => {
@@ -681,6 +929,22 @@ impl RootColumns {
                     return None;
                 }
             }
+            Column::ImpactTotals => match self.shared_credit_impact {
+                Some(_) => n * std::mem::size_of::<SharedCreditImpactTotal>(),
+                None => n * (std::mem::size_of::<f32>() + std::mem::size_of::<u32>()),
+            },
+            Column::ImpactEra => match self.shared_credit_impact {
+                Some(_) => n * std::mem::size_of::<SharedCreditImpactEra>(),
+                None => n * (std::mem::size_of::<EraScores>() + std::mem::size_of::<EraRec>()),
+            },
+            Column::ImpactTotalsWholeCredit | Column::ImpactEraWholeCredit
+                if !self.shares_credit() =>
+            {
+                return None
+            }
+            Column::ImpactTotalsWholeCredit => n * std::mem::size_of::<f32>(),
+            Column::ImpactEraWholeCredit => n * std::mem::size_of::<EraScores>(),
+            Column::ScoreEra => self.score_era.as_ref()?.len() * std::mem::size_of::<EraScores>(),
         })
     }
 
@@ -705,7 +969,7 @@ pub fn default_sort(root: &str) -> &'static str {
     match root {
         r if r == Sources::NAME => TOP_MEAN,
         r if r == Authors::NAME || r == Institutions::NAME || r == Countries::NAME => {
-            WEIGHTED_PAPER_SCORE
+            TOTAL_PAPER_SCORE
         }
         r if r == HitPapers::NAME => PAPER_SCORE,
         _ => CITATIONS,
@@ -714,13 +978,23 @@ pub fn default_sort(root: &str) -> &'static str {
 
 pub fn methodology_texts() -> Vec<ItemTexts> {
     let vars = vars();
-    [PAPER_SCORE_TEXTS, HIT_PAPER_TEXTS]
-        .iter()
-        .map(|t: &Texts| ItemTexts {
-            id: t.id,
-            texts: MetricTexts::fill(t.label, None, t.meaning, t.rationale, &vars),
-        })
-        .collect()
+    [
+        PAPER_SCORE_TEXTS,
+        HIT_PAPER_TEXTS,
+        RELATIVE_IMPACT_TEXTS,
+        STEADYING_TEXTS,
+        CREDIT_SHARE_TEXTS,
+        TIMELINE_RELATIVE_IMPACT_TEXTS,
+        TIMELINE_PAPER_SHARE_TEXTS,
+        TIMELINE_HIT_SHARE_TEXTS,
+        TIMELINE_PEERS_TEXTS,
+    ]
+    .iter()
+    .map(|t: &Texts| ItemTexts {
+        id: t.id,
+        texts: MetricTexts::fill(t.label, t.header, t.meaning, t.rationale, &vars),
+    })
+    .collect()
 }
 
 // The definitions' text variables plus what only the columns know: the era's first year and the
@@ -729,7 +1003,27 @@ fn vars() -> Vec<(&'static str, String)> {
     let mut vars = text_vars();
     vars.push(("era_from", ERA.0.to_string()));
     vars.push(("aff_countries", N_AFF_COUNTRIES.to_string()));
+    vars.push(("unsteadied", UNSTEADIED.to_string()));
+    vars.push(("impact_window", IMPACT_WINDOW.to_string()));
+    vars.push(("impact_field", IMPACT_FIELD.to_string()));
     vars
+}
+
+fn credit_sharing(root: &str, shares_credit: bool) -> String {
+    if shares_credit {
+        format!(" A paper shared by several {root} counts for each with its credit share.")
+    } else {
+        String::new()
+    }
+}
+
+fn ratio((observed, expected): (f64, f64), pad: f64) -> Option<Value> {
+    steadied(observed, expected, pad).map(Value::Num)
+}
+
+// A year window's positions in the era records, None when it ends before it starts.
+fn era_range(from: RawYear, to: RawYear) -> Option<RangeInclusive<usize>> {
+    (from <= to).then(|| (from - ERA.0) as usize..=(to - ERA.0) as usize)
 }
 
 fn per_million(value: f64, population: u32) -> Option<f64> {
@@ -749,7 +1043,7 @@ fn paper_countries(row: &TopCountryRec) -> Value {
 
 #[cfg(test)]
 mod tests {
-    use rankless_rs::metrics::TOP_N;
+    use rankless_rs::{metrics::TOP_N, steps::derive_links2::CreditSharing};
 
     use super::*;
 
@@ -783,8 +1077,8 @@ mod tests {
             let roots = ROOTS
                 .iter()
                 .filter(|r| !m.reads.contains(&Column::TopMean) || top_n(r).is_some());
-            for root in roots {
-                let t = m.texts(root);
+            for (root, shares_credit) in roots.flat_map(|r| [(r, false), (r, true)]) {
+                let t = m.texts(root, shares_credit);
                 for text in [
                     &t.label,
                     &t.meaning,
@@ -803,7 +1097,7 @@ mod tests {
             let decl = metric(id).unwrap();
             assert_eq!(decl.reads, &[Column::HIndexSince(i)]);
             assert!(decl
-                .texts(Sources::NAME)
+                .texts(Sources::NAME, Sources::SHARED_AMONG.is_some())
                 .label
                 .ends_with(&H_SINCE[i].to_string()));
         }
@@ -821,7 +1115,10 @@ mod tests {
             assert!(named.contains(root), "{root}");
         }
         assert_eq!(
-            metric(TOP_MEAN).unwrap().texts(Authors::NAME).label,
+            metric(TOP_MEAN)
+                .unwrap()
+                .texts(Authors::NAME, Authors::SHARED_AMONG.is_some())
+                .label,
             format!("Top-{} mean", top_n(Authors::NAME).unwrap())
         );
     }
@@ -831,10 +1128,7 @@ mod tests {
         let covers = |id: &str| metric(id).unwrap().covers();
         assert_eq!(covers(PAPERS), Some(Coverage::Indexed));
         assert_eq!(covers(HIT_RATE), Some(Coverage::Scored));
-        assert_eq!(
-            covers(WEIGHTED_PAPER_SCORE_PER_CAPITA),
-            Some(Coverage::Scored)
-        );
+        assert_eq!(covers(TOTAL_PAPER_SCORE_PER_CAPITA), Some(Coverage::Scored));
         assert_eq!(covers(H_INDEX_SINCE[0]), Some(Coverage::Since));
         assert_eq!(covers(WINDOW_PAPERS), Some(Coverage::Era));
         assert_eq!(covers(CITED_FROM), Some(Coverage::Indexed));

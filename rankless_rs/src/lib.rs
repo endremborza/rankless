@@ -10,6 +10,7 @@ mod csv_writers;
 mod data_consts;
 pub mod derived_ledger;
 pub mod env_consts;
+pub mod expected;
 mod filter;
 pub mod fixed_heap;
 pub mod gen;
@@ -20,6 +21,7 @@ pub mod peer_sets;
 pub mod peers;
 mod semantic_ids;
 pub mod steps;
+pub mod timeline;
 pub mod user_ledger;
 mod work_identity;
 

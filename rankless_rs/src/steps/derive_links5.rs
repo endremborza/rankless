@@ -1,24 +1,27 @@
 use std::io;
 
-use dmove::{reverse_prefixed_n, MarkedAttribute, UnsignedNumber, VarAttBuilder, ET};
+use dmove::{reverse_prefixed_n, Entity, MarkedAttribute, UnsignedNumber, VarAttBuilder, ET};
 use hashbrown::HashMap;
 
 use crate::{
     common::{
-        init_empty_slice, EmptyAttributeEntity, HitWorkMarker, Top15AuthorMarker,
-        Top3AffCountryMarker, TopJournalMarker, TopNCitingSfMarker, TopNCitingTopicMarker,
-        TopNPaperSfMarker, TopNPaperTopicMarker, YearlyCitationsMarker, YearlyPapersMarker, NET,
+        init_empty_slice, EmptyAttributeEntity, ExpectedEraMarker, ExpectedTableMarker,
+        ExpectedTotalMarker, HitWorkMarker, Top15AuthorMarker, Top3AffCountryMarker,
+        TopJournalMarker, TopNCitingSfMarker, TopNCitingTopicMarker, TopNPaperSfMarker,
+        TopNPaperTopicMarker, YearlyCitationsMarker, YearlyPapersMarker, NET,
     },
     env_consts::FINAL_YEAR,
+    expected::ExpectedTable,
     gen::{
         a1_entity_mapping::{Authors, Countries, Sources, Subfields, Topics},
         derive_links2::{SubfieldWorks, WorkTopSource},
         derive_links3::HitPapers,
     },
     steps::{
-        a1_entity_mapping::YearInterface,
+        a1_entity_mapping::{YearInterface, Years},
         derive_links2::{
-            inc_year, CiteDeriver, EraRec, Top5Rec, Top8Rec, TopAffCountriesRec, TopAuthorsRec,
+            inc_year, CiteDeriver, EraRec, EraScores, Top5Rec, Top8Rec, TopAffCountriesRec,
+            TopAuthorsRec, MIN_YEAR,
         },
     },
     QuickestBox, QuickestNumbered, QuickestVBox, Stowage, WorkCountMarker,
@@ -53,6 +56,14 @@ impl CiteDeriver {
         let mut top_authors = init_empty_slice::<HitPapers, TopAuthorsRec<Authors>>();
         let mut top5_paper_sfs = init_empty_slice::<HitPapers, Top5Rec<Subfields>>();
         let mut top5_citing_sfs = init_empty_slice::<HitPapers, Top5Rec<Subfields>>();
+        let mut expected_eras = init_empty_slice::<HitPapers, EraScores>();
+        let mut expected_totals = init_empty_slice::<HitPapers, f32>();
+        let table = ExpectedTable::from_series(
+            Subfields::N,
+            &self
+                .stowage
+                .get_marked_interface::<Years, ExpectedTableMarker, QuickestBox>(),
+        );
         self.stowage
             .get_entity_interface::<HitPapers, QuickestNumbered>()
             .0
@@ -71,6 +82,9 @@ impl CiteDeriver {
                     }
                     inc_year(&mut era, cyear);
                 });
+                let sfs = self.backends.wsubfields.get(&wu).unwrap();
+                expected_totals[hi] =
+                    table.paper(sfs, wyear.to_usize(), MIN_YEAR, &mut expected_eras[hi]);
                 cy_eras[hi] = era;
                 cy_counts[hi] = v.into_boxed_slice();
 
@@ -114,6 +128,12 @@ impl CiteDeriver {
             });
         self.stowage
             .ditf::<YearlyCitationsMarker, HitPapers, _>(cy_eras.into_vec(), "era");
+        self.stowage
+            .ditf::<ExpectedEraMarker, HitPapers, _>(expected_eras.into_vec(), "expected-era");
+        self.stowage.ditf::<ExpectedTotalMarker, HitPapers, _>(
+            expected_totals.into_vec(),
+            "expected-total",
+        );
         self.stowage.add_iter_owned::<VarAttBuilder, _, _>(
             cy_counts.to_vec().into_iter(),
             "hit-paper-yearly-citations",

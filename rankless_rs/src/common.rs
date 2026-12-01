@@ -60,11 +60,23 @@ pub struct PeerMarker;
 pub struct HIndexMarker;
 pub struct HIndexSinceMarker;
 pub struct ScoredPaperCountMarker;
-pub struct WeightedPaperScoreMarker;
+pub struct TotalPaperScoreMarker;
 pub struct TopMeanPaperScoreMarker;
 pub struct YearCentroidMarker;
 pub struct CitRankLadderMarker;
 pub struct TopicDominatorMarker;
+pub struct ExpectedTableMarker;
+pub struct CitingShareMarker;
+pub struct ExpectedEraMarker;
+pub struct ExpectedTotalMarker;
+pub struct SharedCreditImpactEraMarker;
+pub struct SharedCreditImpactTotalMarker;
+pub struct CreditEarnersMarker;
+pub struct TimelineMarker;
+pub struct TimelineHitsMarker;
+pub struct TimelinePeerMarker;
+pub struct WorldTimelineMarker;
+pub struct ScoreEraMarker;
 
 pub struct EmptyAttributeEntity<T> {
     p: PhantomData<T>,

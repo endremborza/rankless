@@ -83,7 +83,7 @@ type, or two years. A `where` expression combines clauses `metric op value` with
 `not` and parentheses (precedence: parentheses, not, and, or). Numbers take `= != < <= > >=`
 and `in (1, 2)`; entity-valued metrics (country, city) take `= != in not in` with a
 semantic_id or a quoted name, e.g. `country = hun and city != budapest and (papers >= 500 or
-weighted_paper_score >= 20)`. On a set-valued metric (an author's countries) `=` means any equals and
+total_paper_score >= 20)`. On a set-valued metric (an author's countries) `=` means any equals and
 `!=` none does."""
 
 RANK_DOC = """\
@@ -154,10 +154,13 @@ async def get_methodology() -> dict:
     paper's score measures it against (the bar's top share and blend weights) and
     the multiple that makes it a hit paper; `topN` and `hSince` parametrize the
     Top-N means and the recent h-indices; `yearlyCounts` is the first and last
-    year with yearly counts, the bounds of a year window. `texts` states the
-    paper score and the hit paper in words, filled from those values. Explain
-    what a number counts from this, never from memory; its values verify like any
-    other data.
+    year with yearly counts, the bounds of a year window. `steadying` is the
+    pad a relative impact or a steadied share is counted with, and `timeline`
+    parametrizes the institution, country and source timelines. `texts` states
+    the paper score, the hit paper, relative impact, steadying, the credit
+    share and the timeline metrics in words, each by its `id`, filled from those
+    values. Explain what a number counts from this, never from memory; its values
+    verify like any other data.
     """
     minimums = {
         "minPapersForInstitution": MIN_PAPERS_FOR_INST,

@@ -55,7 +55,7 @@ DECLS = [
         "kinds": {"authors": "global", "institutions": "global"},
     },
 ]
-DEFAULT_SORTS = {"authors": "weighted_paper_score", "institutions": "citations"}
+DEFAULT_SORTS = {"authors": "total_paper_score", "institutions": "citations"}
 
 
 def root_registry(root: str) -> dict:
@@ -150,7 +150,7 @@ def test_rank_entities_without_a_sort_leaves_the_default_to_the_backend(
     tools.describe(REGISTRY)
     out = asyncio.run(tools.rank_entities("authors"))
     assert CALLS[0][1] == {}
-    assert out["sort"] == "weighted_paper_score"
+    assert out["sort"] == "total_paper_score"
     monkeypatch.setattr(tools, "_default_sorts", {})
     out = asyncio.run(tools.rank_entities("authors"))
     assert CALLS[1][1] == {}
@@ -191,7 +191,7 @@ def test_descriptions_are_built_from_the_registry() -> None:
         "cited_from(country) [share]: Share of citations from the country. "
         "a walk for authors." in rank
     )
-    assert "authors by weighted_paper_score, institutions by citations" in rank
+    assert "authors by total_paper_score, institutions by citations" in rank
     assert "country [entities of countries]" in rank
     assert "`where` expression" in rank
     annotate = tools.annotate_entities.__doc__ or ""

@@ -316,7 +316,7 @@ describe('page-local sort', () => {
 
 describe('urls', () => {
 	it('builds the table href without defaults, the query as the backend takes it', () => {
-		const byDefault = 'weighted_paper_score';
+		const byDefault = 'total_paper_score';
 		expect(tableHref('authors', { sort: byDefault, pin: [] }, byDefault)).toBe('/authors/table');
 		expect(tableHref('authors', { sort: 'citations' }, byDefault)).toBe(
 			'/authors/table?sort=citations'

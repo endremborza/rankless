@@ -38,7 +38,7 @@ pub(crate) fn column_registry(states: &StatesT) -> ColumnRegistry {
                 .registry()
                 .map(|(decl, kind)| ColumnDecl {
                     id: decl.id,
-                    texts: decl.texts(root),
+                    texts: decl.texts(root, ctx.cols.shares_credit()),
                     value: decl.value,
                     param: decl.param,
                     cost: decl.cost,
