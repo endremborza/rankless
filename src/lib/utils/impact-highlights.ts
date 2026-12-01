@@ -10,6 +10,7 @@ import type { RootType } from '$lib/tree-types';
 import { BE_REMOTE_URL } from '$lib/constants';
 import { encodeSemanticId, getEntityPath } from '$lib/tree-functions';
 import { pluralize } from '$lib/text-format-util';
+import { formatMultiple } from '$lib/table-utils';
 import { tierLabels } from '$lib/peers-utils';
 import { buildPaperMap, resolveAuthors, resolveSourceName } from '$lib/utils/paper-helpers';
 
@@ -31,11 +32,6 @@ export type CitedLayer = { papers: PaperOut[]; links: [number, number][] };
 type BadgeOf<K extends Badge['kind']> = Extract<Badge, { kind: K }>;
 
 const STAR_TIER = tierLabels(METHODOLOGY.ladderPctBands).at(-1);
-
-// Citations over the bar of a paper's field and year, as the page words a multiple.
-export function multipleLabel(m: number): string {
-	return m >= 10 ? `${Math.round(m)}×` : `${m.toFixed(1)}×`;
-}
 
 // The author's impact highlights, null on a failed request. Pages call it from the
 // browser only, so rendering a page never computes them.
@@ -89,7 +85,7 @@ export function citingCard(paper: PaperOut, badges: Badge[], set: PaperSetResp):
 			citations(
 				paper,
 				!!hit,
-				hit ? `${multipleLabel(hit.multiple)} the bar of its field and year` : undefined
+				hit ? `${formatMultiple(hit.multiple)} the bar of its field and year` : undefined
 			)
 		],
 		people: named,

@@ -6,10 +6,10 @@ import {
 	citedLayer,
 	highlightsView,
 	marks,
-	multipleLabel,
 	ownCard,
 	type PaperRow
 } from './impact-highlights';
+import { formatMultiple } from '$lib/table-utils';
 
 const paper = (wid: number, source: number, isHit = false): PaperOut =>
 	({
@@ -97,7 +97,7 @@ describe('highlightsView', () => {
 		expect(marks(second)).toEqual([
 			{
 				label: '10 citations',
-				title: `${multipleLabel(4.44)} the bar of its field and year`,
+				title: `${formatMultiple(4.44)} the bar of its field and year`,
 				kind: 'hit'
 			}
 		]);
@@ -112,13 +112,6 @@ describe('ownCard', () => {
 
 	it('leaves a journal outside the apex pool unmarked', () => {
 		expect(marks(ownCard(paper(2, 0, true), resp)).map((m) => m.kind)).toEqual(['hit']);
-	});
-});
-
-describe('multipleLabel', () => {
-	it('keeps one decimal below ten', () => {
-		expect(multipleLabel(4.44)).toBe('4.4×');
-		expect(multipleLabel(12.6)).toBe('13×');
 	});
 });
 

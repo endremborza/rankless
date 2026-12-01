@@ -17,6 +17,7 @@ import {
 	fetchCohort,
 	fetchColumnValues,
 	formatMetric,
+	formatMultiple,
 	metricValuesUrl,
 	operatorsFor,
 	parseCall,
@@ -293,6 +294,7 @@ describe('row values and formatting', () => {
 		expect(formatMetric(registry[1], 1234.5)).toBe('1,235');
 		expect(formatMetric(registry[4], 0.1234)).toBe('12.3%');
 		expect(formatMetric(registry[4], 0.0003)).toBe('0.03%');
+		expect(formatMetric(registry[4], 0.0000234)).toBe('0.0023%');
 		expect(formatMetric(registry[0], 1500)).toBe('1,500');
 		expect(formatMetric(undefined, 1500.4)).toBe('1,500');
 		expect(formatMetric(registry[0], null)).toBe('–');
@@ -358,5 +360,12 @@ describe('urls', () => {
 		expect(metricValuesUrl('http://be/v1', 'authors', [1, 2, 3], 'window_papers(2020, 2024)')).toBe(
 			'http://be/v1/metrics/authors?ids=1%2C2%2C3&metrics=window_papers%282020%2C+2024%29'
 		);
+	});
+});
+
+describe('formatMultiple', () => {
+	it('keeps one decimal below ten', () => {
+		expect(formatMultiple(4.44)).toBe('4.4×');
+		expect(formatMultiple(12.6)).toBe('13×');
 	});
 });

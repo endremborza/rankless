@@ -8,7 +8,7 @@ import type {
 	SliceResp,
 	TableRow
 } from './wire/rankless_server/responses';
-import type { Kind } from './wire/rankless_trees/metrics';
+import type { Kind, ValueType } from './wire/rankless_trees/metrics';
 import type { NamedEntity, RootType } from './tree-types';
 import { MAX_METRIC_IDS } from './wire/rankless_server/consts';
 
@@ -254,17 +254,28 @@ export function screenedPhrase(top: number): string {
 	return `among the top ${top.toLocaleString()} by citations`;
 }
 
+// A multiple of a reference, `4.4×`, `13×`: one decimal below ten.
+export function formatMultiple(m: number): string {
+	return m >= 10 ? `${Math.round(m)}×` : `${m.toFixed(1)}×`;
+}
+
 export function formatMetric(decl: ColumnDecl | undefined, v: number | null | undefined): string {
-	if (v == null) return '–';
-	switch (decl?.value.type) {
+	return v == null ? '–' : formatValue(decl?.value.type, v);
+}
+
+export function formatValue(type: ValueType['type'] | undefined, v: number): string {
+	switch (type) {
 		case 'score':
 			return v >= 100 ? Math.round(v).toLocaleString() : v.toFixed(v >= 10 ? 1 : 2);
 		case 'year':
 			return v.toFixed(1);
 		case 'share': {
 			const pct = v * 100;
-			return `${pct.toFixed(pct >= 1 ? 1 : 2)}%`;
+			if (pct === 0) return '0%';
+			return `${pct >= 0.01 ? pct.toFixed(pct >= 1 ? 1 : 2) : +pct.toPrecision(2)}%`;
 		}
+		case 'multiple':
+			return formatMultiple(v);
 		default:
 			return Math.round(v).toLocaleString();
 	}
