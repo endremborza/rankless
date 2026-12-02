@@ -6,7 +6,7 @@ import pytest
 
 from ccl_science_data.gen import StowC
 
-from pyscripts import paths, recalc, services, snapshot
+from pyscripts import geonames, paths, recalc, services, snapshot
 from pyscripts.fleet.manifest import STAMP_NAME
 from wire.rankless_rs.user_ledger import (
     APPLIED_MANIFEST,
@@ -145,6 +145,7 @@ def test_deploy_primitives_derived() -> None:
 def _seed_sidecars(root: Path, run_id: str = "2026-08-12T10:00:00Z") -> None:
     (root / StowC.entity_csvs).mkdir(parents=True)
     snapshot.record(root, Path("/somewhere/openalex-snapshot-2026-06"))
+    geonames.record(root, Path("/kept/geonames/2026-06-02") / geonames.DUMP_NAME)
     ul = root / paths.USER_LEDGER_DIR
     ul.mkdir(parents=True)
     (ul / SNAPSHOT_MANIFEST).write_text(
@@ -232,6 +233,7 @@ def test_release_manifest_assembly(
     assert m["rankless_env"] == "mini"
     assert len(m["git_commit"]) == COMMIT_HASH_LEN
     assert m["snapshot"] == {"name": "openalex-snapshot-2026-06", "date": "2026-06"}
+    assert m["geonames"] == {"dump": "2026-06-02"}
     assert m["ledger"] == {"site": 3}
     assert m["applied"] == {"disown_paper": 2, "merge_papers": 1}
     assert m["skipped"] == {

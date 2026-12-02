@@ -18,3 +18,7 @@ not: the component is uncommitted WIP and the data path is only partly wired.
 - `src/lib/components/DominatedTopics.svelte` — **untracked** (never committed)
 - `DominatedTopic` type in `src/lib/tree-types.ts`
 - `TopicDominatorMarker` (`rankless_rs/src/common.rs`) + `rankless_rs/src/steps/derive_links3/topic_tags.rs`
+
+## City population and role — stored, unread
+
+`a2_init_atts` stores each GeoNames city's population (`city-populations`) and its `CityRole` (`city-roles`, from the feature code, `rankless_rs/src/cities.rs`). Nothing reads either; they are there for a peer distance that weighs place and for city pages.

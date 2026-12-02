@@ -43,5 +43,6 @@ The frontend's own types derive from the generated ones rather than restating th
 | server limits, port, commit-hash length | `rankless_server/src/consts.rs` | frontend, `mcp_server`, `pyscripts` |
 | the `/v1` routes (`API_ROUTES`) | `rankless_server/src/routes.rs` | the access-log report (`ramore.toml`) |
 | `user-ledger/` file names, the external data root | `rankless_rs/src/{user_ledger,derived_ledger}.rs` | `pyscripts`, the site |
+| the cities tables beside the entity CSVs (`CITIES_TABLE`, `INSTITUTION_CITY_TABLE`, their rows `GeoCity`, `InstitutionCity`) | `rankless_rs/src/cities.rs` | `pyscripts/extend_csvs.py` |
 
 dmove's binary entity files are a separate concern: ccl-science-data reads them, and [type-audit.md](type-audit.md) checks that reader. Shapes no Rust code touches (the review lane's enrichment records and verdicts in `lib/types/review.ts`) are still mirrored by hand.

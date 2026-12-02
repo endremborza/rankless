@@ -18,7 +18,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 from protocli import Dispatcher
 
-from pyscripts import author_names, fleet, gitutil, paths, services, snapshot
+from pyscripts import author_names, fleet, geonames, gitutil, paths, services, snapshot
 from pyscripts.fleet import manifest
 from wire.rankless_rs.user_ledger import (
     APPLIED_MANIFEST,
@@ -202,6 +202,7 @@ def build_release_manifest(root: Path) -> dict:
         "git_commit": _build_commit(rdir, run_id),
         "rankless_env": manifest.rankless_env(),
         "snapshot": snapshot.recorded(root),
+        "geonames": geonames.recorded(root),
         "ledger": snap.get("sources", {}),
         "filter_counts": _filter_counts(root / "filter-steps"),
         "applied": dict(Counter(k.split("|")[1] for k in applied["applied_keys"])),

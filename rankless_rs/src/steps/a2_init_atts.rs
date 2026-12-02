@@ -1,5 +1,6 @@
 use crate::{
     biblo_var_att::BiblioInfo,
+    cities::{CityRole, GeoCity, InstitutionCity, CITIES_TABLE, INSTITUTION_CITY_TABLE},
     common::{
         field_id_parse, init_empty_slice, oa_id_parse, oa_id_parse_opt, short_string_to_u64, BeS,
         DoiMarker, MainEntity, NameExtensionMarker, NameMarker, NumberedEntity, ParsedId,
@@ -217,32 +218,40 @@ impl Stowage {
         let iif: BeS<QuickestNumbered, Institutions> =
             self.get_entity_interface::<Institutions, QuickestNumbered>();
         let coif = self.get_entity_interface::<Countries, QuickestNumbered>();
-        let mut ciname_counts = init_empty_slice::<Cities, HashMap<String, u32>>();
         let mut coname_counts = init_empty_slice::<Countries, HashMap<String, u32>>();
         let mut ccs = init_empty_slice::<Countries, [u8; 2]>();
-        let mut cities = init_empty_slice::<Institutions, ET<Cities>>();
         let mut locs = init_empty_slice::<Institutions, (f64, f64)>();
         for cgeo in self.read_csv_objs::<Geo>(Institutions::NAME, institutions::atts::geo) {
-            let rcid = short_string_to_u64(cgeo.city.as_deref().unwrap_or(""));
-            let cid = cif.0.get(&rcid).unwrap();
             let rcoid = cgeo.get_parsed_id().unwrap();
             let coid = coif.0.get(&rcoid).unwrap();
             if *coid > 0 {
                 ccs[coid.to_usize()] = rcoid.to_le_bytes()[..2].try_into().unwrap();
-                *ciname_counts[cid.to_usize()]
-                    .entry(cgeo.city.unwrap_or_default())
-                    .or_insert(0) += 1;
                 *coname_counts[coid.to_usize()]
                     .entry(cgeo.country.unwrap_or_default())
                     .or_insert(0) += 1;
             }
             if let Some(iid) = iif.0.get(&oa_id_parse(&cgeo.parent_id.unwrap())) {
-                let iid_u = iid.to_usize();
-                cities[iid_u] = *cid;
                 if let (Some(lon), Some(lat)) = (cgeo.longitude, cgeo.latitude) {
-                    locs[iid_u] = (lat, lon);
+                    locs[iid.to_usize()] = (lat, lon);
                 }
             }
+        }
+        let mut cities = init_empty_slice::<Institutions, ET<Cities>>();
+        for placed in
+            self.read_csv_objs::<InstitutionCity>(Institutions::NAME, INSTITUTION_CITY_TABLE)
+        {
+            if let Some(iid) = iif.0.get(&oa_id_parse(&placed.parent_id)) {
+                cities[iid.to_usize()] = *cif.0.get(&placed.city).unwrap();
+            }
+        }
+        let mut cinames = init_empty_slice::<Cities, String>();
+        let mut populations = init_empty_slice::<Cities, u32>();
+        let mut roles = init_empty_slice::<Cities, u8>();
+        for city in self.read_csv_objs::<GeoCity>(CITIES_TABLE, MAIN_NAME) {
+            let cid = cif.0.get(&city.id).unwrap().to_usize();
+            populations[cid] = city.population;
+            roles[cid] = CityRole::of(&city.feature_code) as u8;
+            cinames[cid] = city.name;
         }
 
         const ROR_PREFIX: &str = "https://ror.org/";
@@ -268,20 +277,18 @@ impl Stowage {
                 [0; 3]
             })
             .collect::<Vec<[u8; 3]>>();
-        let pick_best = |counts: Box<[HashMap<String, u32>]>| -> Box<[String]> {
-            counts
-                .into_vec()
-                .into_iter()
-                .map(|m| {
-                    m.into_iter()
-                        .max_by_key(|(_, c)| *c)
-                        .map(|(k, _)| k)
-                        .unwrap_or_default()
-                })
-                .collect()
-        };
-        add_name_box::<Countries>(self, pick_best(coname_counts));
-        add_name_box::<Cities>(self, pick_best(ciname_counts));
+        let conames: Box<[String]> = coname_counts
+            .into_vec()
+            .into_iter()
+            .map(|m| {
+                m.into_iter()
+                    .max_by_key(|(_, c)| *c)
+                    .map(|(k, _)| k)
+                    .unwrap_or_default()
+            })
+            .collect();
+        add_name_box::<Countries>(self, conames);
+        add_name_box::<Cities>(self, cinames);
         add_name_box::<Institutions>(self, inames);
         self.add_iter_owned::<FixAttBuilder, _, _>(
             country_populations(&ccs).into_iter(),
@@ -292,6 +299,8 @@ impl Stowage {
         self.add_barr::<FixAttBuilder, _>(locs, "inst-locs");
         self.add_barr::<FixAttBuilder, _>(rors, "inst-rors");
         self.add_barr::<FixAttBuilder, _>(cities, "inst-cities");
+        self.add_barr::<FixAttBuilder, _>(populations, "city-populations");
+        self.add_barr::<FixAttBuilder, _>(roles, "city-roles");
 
         (iif, coif)
     }

@@ -18,6 +18,8 @@ use std::{
 
 use flate2::{write::GzEncoder, Compression};
 use rankless_rs::{
+    cities::{GeoCity, CITIES_TABLE},
+    common::MAIN_NAME,
     derived_ledger::NAMES_TABLE,
     env_consts::{
         FINAL_YEAR, MIN_AUTHOR_CITE_COUNT, MIN_AUTHOR_WORK_COUNT, MIN_PAPERS_FOR_INST,
@@ -418,6 +420,28 @@ impl Scenario {
         writeln!(zst, "{}\tSam\tSplit\t\t", self.split_keep.orcid.unwrap())?;
         zst.finish()?;
         Ok(path)
+    }
+
+    /// The cities table `extend_csvs` writes beside the entity CSVs and `a1_entity_mapping` keys
+    /// the cities by: the institutions' two.
+    pub fn write_cities(&self, entity_csvs: &Path) -> io::Result<()> {
+        let dir = entity_csvs.join(CITIES_TABLE);
+        create_dir_all(&dir)?;
+        let path = dir.join(format!("{MAIN_NAME}.part-0000.csv.zst"));
+        let zst = zstd::Encoder::new(File::create(path)?, 1)?.auto_finish();
+        let mut rows = csv::Writer::from_writer(zst);
+        for (id, name, population, code) in [
+            (3054643, "Budapest", 1741041, "PPLC"),
+            (4930956, "Boston", 653833, "PPLA"),
+        ] {
+            rows.serialize(GeoCity {
+                id,
+                name: name.into(),
+                population,
+                feature_code: code.into(),
+            })?;
+        }
+        rows.flush()
     }
 
     pub fn write_snapshot(&self, snapshot_dir: &Path) -> io::Result<()> {

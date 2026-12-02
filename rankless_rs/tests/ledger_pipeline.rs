@@ -164,6 +164,10 @@ impl Fixture {
         let data = Scenario::data_dir(&fixture.root.0.join("snapshot"));
         run_step("to-csv", fixture.stowage(), data.to_str()).unwrap();
         fixture
+            .scenario
+            .write_cities(&fixture.stowage().paths.entity_csvs)
+            .unwrap();
+        fixture
     }
 
     fn data_root(&self) -> PathBuf {

@@ -172,7 +172,7 @@ pub struct Institution {
 #[derive(Deserialize, Serialize, Debug)]
 pub struct Geo {
     pub parent_id: Option<String>,
-    pub city: Option<String>,
+    city: Option<String>,
     geonames_city_id: Option<String>,
     region: Option<String>,
     pub country_code: Option<String>,

@@ -150,18 +150,29 @@ def to_csv() -> None:
     record(root, snapshot)
 
 
+def write_record(root: Path, name: str, described: dict[str, str | None]) -> None:
+    """A record of the sources the entity CSVs under `root` were built from, beside them."""
+    (root / StowC.entity_csvs / name).write_text(json.dumps(described) + "\n")
+
+
+def read_record(root: Path, name: str, target: str) -> dict[str, str | None]:
+    """The record `name` beside the entity CSVs under `root`, which `make <target>` writes."""
+    file = root / StowC.entity_csvs / name
+    if not file.exists():
+        raise SystemExit(f"{file} missing: rerun `make {target}`")
+    return json.loads(file.read_text())
+
+
 def record(root: Path, snapshot: Path) -> None:
     date = NAME_DATE_RE.search(snapshot.name)
-    described = {"name": snapshot.name, "date": date[0] if date else None}
-    (root / StowC.entity_csvs / RECORD_NAME).write_text(json.dumps(described) + "\n")
+    write_record(
+        root, RECORD_NAME, {"name": snapshot.name, "date": date[0] if date else None}
+    )
 
 
 def recorded(root: Path) -> dict[str, str | None]:
     """The snapshot the entity CSVs under `root` were flattened from."""
-    file = root / StowC.entity_csvs / RECORD_NAME
-    if not file.exists():
-        raise SystemExit(f"{file} missing: rerun `make to-csv`")
-    return json.loads(file.read_text())
+    return read_record(root, RECORD_NAME, "to-csv")
 
 
 def _prefix() -> str:

@@ -5,6 +5,7 @@ use serde::{de::DeserializeOwned, Deserialize};
 
 use crate::{
     add_parsed_id_traits,
+    cities::{GeoCity, CITIES_TABLE},
     common::{
         field_id_parse, oa_id_parse_opt, short_string_to_u64, BackendSelector, MarkedBackendLoader,
         ObjIter, ParsedId, Stowage, MAIN_NAME,
@@ -13,7 +14,7 @@ use crate::{
     env_consts::{FINAL_YEAR, START_YEAR},
     oa_structs::{
         post::{Authorship, Institution},
-        Geo, IdStruct,
+        IdStruct,
     },
     NameMarker, QuickestVBox,
 };
@@ -221,8 +222,8 @@ pub fn main(stowage: Stowage) -> io::Result<()> {
             entities_from_iter(
                 &sc,
                 "cities",
-                sc.read_csv_objs::<Geo>(institutions::C, institutions::atts::geo)
-                    .map(|e| short_string_to_u64(e.city.as_deref().unwrap_or(""))),
+                sc.read_csv_objs::<GeoCity>(CITIES_TABLE, MAIN_NAME)
+                    .map(|c| c.id),
                 &None,
             );
         }));

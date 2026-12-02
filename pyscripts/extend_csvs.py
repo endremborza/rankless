@@ -4,16 +4,26 @@ from pathlib import Path
 import pandas as pd
 import polars as pl
 from ccl_science_data.common import (
+    MAIN_NAME,
     PUBY,
+    get_csv_parts,
     get_csv_path,
     get_last_filter,
+    oa_root,
     parse_id,
     read_full_df,
 )
 from ccl_science_data.gen import ComC, EntC
 
 from mcp_server import NOBEL_CATEGORIES
+from pyscripts import geonames
 from pyscripts.external_data import KEPT, fetched
+from wire.rankless_rs.cities import (
+    CITIES_TABLE,
+    INSTITUTION_CITY_TABLE,
+    GeoCity,
+    InstitutionCity,
+)
 
 # Integer codes for Nobel categories — avoids repeating strings in the CSV.
 NOBEL_CATEGORY_CODES = {name: i for i, name in enumerate(NOBEL_CATEGORIES, 1)}
@@ -21,6 +31,15 @@ NOBEL_CATEGORY_CODES = {name: i for i, name in enumerate(NOBEL_CATEGORIES, 1)}
 # Public bucket. HTTPS so designers without AWS creds can run the pipeline.
 # link_frame = "s3://tmp-borza-public-cyx/{}.csv.gz"
 link_frame = "https://tmp-borza-public-cyx.s3.amazonaws.com/{}.csv.gz"
+
+GEO_COLUMNS = [
+    "parent_id",
+    "city",
+    "geonames_city_id",
+    "country_code",
+    "latitude",
+    "longitude",
+]
 
 
 def external_table(source: str, name: str, key: str) -> Path:
@@ -35,7 +54,9 @@ def get_best_q_by_year():
 
 
 def write_csv(df: pd.DataFrame, main: str, sub: str):
-    df.to_csv(get_csv_path(main, sub), index=False, compression="zstd")
+    path = get_csv_path(main, sub)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    df.to_csv(path, index=False, compression="zstd")
 
 
 def laureates() -> pd.DataFrame:
@@ -54,6 +75,44 @@ def laureates() -> pd.DataFrame:
     )
     assert len(out) > 400, f"Expected 400+ matched laureates, got {len(out)}"
     return out
+
+
+def read_geo() -> pd.DataFrame:
+    """The geo rows of the institutions the filter keeps."""
+    kept = get_last_filter(EntC.INSTITUTIONS)
+    geo = pd.concat(
+        pd.read_csv(
+            p, usecols=GEO_COLUMNS, keep_default_na=False, na_values=[""], dtype=str
+        )
+        for p in get_csv_parts(EntC.INSTITUTIONS, "geo")
+    )
+    return (
+        geo.loc[parse_id(geo["parent_id"]).isin(kept).to_numpy()]
+        .astype({"latitude": float, "longitude": float})
+        .reset_index(drop=True)
+    )
+
+
+def write_cities() -> None:
+    """The kept institutions' cities and those cities' table, from the newest kept dump."""
+    dump = geonames.newest()
+    cities = geonames.read_dump(dump)
+    placed = geonames.place(read_geo(), cities)
+    write_csv(
+        placed[list(InstitutionCity.__annotations__)],
+        EntC.INSTITUTIONS,
+        INSTITUTION_CITY_TABLE,
+    )
+    named = cities.assign(
+        name=geonames.city_names(placed, cities).loc[cities["id"]].to_numpy()
+    )
+    write_csv(
+        named.loc[cities["id"].isin(placed["city"]), list(GeoCity.__annotations__)],
+        CITIES_TABLE,
+        MAIN_NAME,
+    )
+    geonames.record(oa_root, dump)
+    print(f"{len(placed)} institutions placed in {placed['city'].nunique()} cities")
 
 
 if __name__ == "__main__":
@@ -97,3 +156,4 @@ if __name__ == "__main__":
     ).drop("rl_i", axis=1)
     oa_to_slug.pipe(write_csv, EntC.AUTHORS, "wiki-slug")
     laureates().pipe(write_csv, EntC.AUTHORS, "nobel")
+    write_cities()

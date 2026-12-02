@@ -129,6 +129,9 @@
 			as our main data source and expand it using journal classification and impact factor estimates
 			from
 			<a href="https://www.scimagojr.com/" target="_blank">Scimago</a>.
+			Institutions are placed in their cities with
+			<a href="https://www.geonames.org/" target="_blank">GeoNames</a> data
+			(<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank">CC BY 4.0</a>).
 		`
 		},
 		{
