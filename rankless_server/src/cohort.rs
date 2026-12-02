@@ -121,17 +121,12 @@ impl<'a> Ctx<'a> {
         METRICS.iter().filter_map(|m| self.kind(m).map(|k| (m, k)))
     }
 
-    // An entity of a type by semantic id, else by name (case-insensitive); cities have names only.
-    // The empty name resolves to nothing: every label array carries a blank slot 0 for the null id,
-    // which a case-insensitive match on "" would otherwise hit.
+    // An entity of a type by semantic id, else by name (case-insensitive). The empty name resolves
+    // to nothing: every label array carries a blank slot 0 for the null id, which a
+    // case-insensitive match on "" would otherwise hit.
     pub fn resolve(&self, entity: &str, name: &str) -> Option<u32> {
         if name.is_empty() {
             return None;
-        }
-        if entity == Cities::NAME {
-            return (1..Cities::N)
-                .find(|&cid| self.gets.cinames(cid).eq_ignore_ascii_case(name.as_bytes()))
-                .map(|cid| cid as u32);
         }
         if let Some(dm) = self.ns.get(entity).and_then(|s| s.sem_to_dm.get(name)) {
             return Some(*dm);
@@ -237,9 +232,9 @@ impl<'a> Ctx<'a> {
                         };
                         let ids = names
                             .iter()
-                            .map(|n| self.resolve(entity, n).ok_or_else(|| unknown(entity, n)))
-                            .collect::<Result<Vec<u32>, _>>()?;
-                        BoundOperand::Ids(ids)
+                            .map(|n| self.resolve_operand(entity, n))
+                            .collect::<Result<Vec<_>, _>>()?;
+                        BoundOperand::Ids(ids.concat())
                     }
                     (_, Operand::Num(n)) => BoundOperand::Nums(vec![*n]),
                     (_, Operand::List(items)) if c.op.is_membership() => BoundOperand::Nums(
@@ -266,6 +261,21 @@ impl<'a> Ctx<'a> {
             Expr::Or(items) => Bound::Or(self.bind_all(items)?),
             Expr::Not(inner) => Bound::Not(Box::new(self.bind_where(inner)?)),
         })
+    }
+
+    // Every entity a clause's name stands for: a city has a name only, so its name stands for every
+    // city bearing it; any other entity resolves to one.
+    fn resolve_operand(&self, entity: &str, name: &str) -> Result<Vec<u32>, Reject> {
+        let ids = if entity == Cities::NAME {
+            cities_named(Cities::N, |cid| self.gets.cinames(cid), name)
+        } else {
+            self.resolve(entity, name).into_iter().collect()
+        };
+        if ids.is_empty() {
+            Err(unknown(entity, name))
+        } else {
+            Ok(ids)
+        }
     }
 
     fn bind_all(&self, items: &[Expr]) -> Result<Vec<Bound>, Reject> {
@@ -590,9 +600,28 @@ fn word_name(w: &Word) -> Result<&str, Reject> {
     }
 }
 
+// The cities among the first `n` whose name is `name`, ignoring ASCII case; the null city 0 is
+// never one.
+fn cities_named<'a>(n: usize, label: impl Fn(usize) -> &'a [u8], name: &str) -> Vec<u32> {
+    (1..n)
+        .filter(|&cid| label(cid).eq_ignore_ascii_case(name.as_bytes()))
+        .map(|cid| cid as u32)
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_city_name_names_every_city_bearing_it() {
+        let labels: [&[u8]; 4] = [b"", b"Cambridge", b"Boston", b"cambridge"];
+        let named = |name| cities_named(labels.len(), |cid| labels[cid], name);
+        assert_eq!(named("CAMBRIDGE"), vec![1, 3]);
+        assert_eq!(named("Boston"), vec![2]);
+        assert!(named("").is_empty());
+        assert!(named("Oxford").is_empty());
+    }
 
     #[test]
     fn a_window_binds_only_inside_the_yearly_counts() {

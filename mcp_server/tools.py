@@ -83,8 +83,9 @@ type, or two years. A `where` expression combines clauses `metric op value` with
 `not` and parentheses (precedence: parentheses, not, and, or). Numbers take `= != < <= > >=`
 and `in (1, 2)`; entity-valued metrics (country, city) take `= != in not in` with a
 semantic_id or a quoted name, e.g. `country = hun and city != budapest and (papers >= 500 or
-total_paper_score >= 20)`. On a set-valued metric (an author's countries) `=` means any equals and
-`!=` none does."""
+total_paper_score >= 20)`. A city's name stands for every city of that name, so
+`country = usa and city = "Cambridge"` keeps the American ones. On a set-valued metric (an
+author's countries) `=` means any equals and `!=` none does."""
 
 RANK_DOC = """\
 Rank the entities of one type by a metric call, narrowed by a `where` expression; the way to
