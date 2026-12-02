@@ -122,12 +122,12 @@ pub const HIT_PAPER_TEXTS: Texts = Texts {
     rationale: Some("A threshold on the paper score alone, so a hit paper means the same in every field and year."),
 };
 
-pub const RELATIVE_IMPACT_TEXTS: Texts = Texts {
-    id: "relative_impact",
-    label: "Relative impact",
+pub const VS_EXPECTED_TEXTS: Texts = Texts {
+    id: "vs_expected",
+    label: "Citations vs. expected",
     header: None,
-    meaning: "{impact_all_time}: 1× is typical, 2× twice that. A paper's expectation blends what its subfields' papers of its year draw (weighted {w_sf_year}), its subfields' papers of the same age from any year ({w_sf}) and its year's papers across all fields ({w_year}), the groups and weights of the paper score's bar. {steadying}",
-    rationale: Some("Volume and efficiency are read apart: the total paper score counts how much well-cited work an entity has, relative impact how well its work is cited for what it is. A citation to an old paper counts against what old papers still draw, so a body of work that keeps being cited stands out."),
+    meaning: "{vs_expected_all_time}: 1× is typical, 2× twice that. A paper's expectation blends what its subfields' papers of its year draw (weighted {w_sf_year}), its subfields' papers of the same age from any year ({w_sf}) and its year's papers across all fields ({w_year}), the groups and weights of the paper score's bar. {steadying}",
+    rationale: Some("Volume and efficiency are read apart: the total paper score counts how much well-cited work an entity has, citations vs. expected how well its work is cited for what it is. A citation to an old paper counts against what old papers still draw, so a body of work that keeps being cited stands out."),
 };
 
 pub const STEADYING_TEXTS: Texts = Texts {
@@ -440,7 +440,7 @@ pub fn text_vars() -> Vec<(&'static str, String)> {
         ("steady_papers", decimal(STEADYING.papers)),
         ("steadying", format!("Steadied: {steady_ratio}.")),
         (
-            "impact_all_time",
+            "vs_expected_all_time",
             "The citations the entity's papers received over what papers of the same fields and ages usually receive in the same years".to_string(),
         ),
         (
@@ -677,7 +677,7 @@ mod tests {
         let texts = [
             PAPER_SCORE_TEXTS,
             HIT_PAPER_TEXTS,
-            RELATIVE_IMPACT_TEXTS,
+            VS_EXPECTED_TEXTS,
             STEADYING_TEXTS,
             CREDIT_SHARE_TEXTS,
             TIMELINE_PEERS_TEXTS,

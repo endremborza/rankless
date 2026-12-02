@@ -14,8 +14,8 @@ use rankless_rs::{
     },
     metrics::{
         field_score, fill, steadied, steadied_share, text_vars, top_n, Level, Texts,
-        CREDIT_SHARE_TEXTS, HIT_PAPER_TEXTS, H_SINCE, PAPER_SCORE_TEXTS, RELATIVE_IMPACT_TEXTS,
-        STEADYING, STEADYING_TEXTS,
+        CREDIT_SHARE_TEXTS, HIT_PAPER_TEXTS, H_SINCE, PAPER_SCORE_TEXTS, STEADYING,
+        STEADYING_TEXTS, VS_EXPECTED_TEXTS,
     },
     steps::{
         a1_entity_mapping::{RawYear, YearInterface, Years},
@@ -26,7 +26,7 @@ use rankless_rs::{
     },
     timeline::{
         TIMELINE_HIT_SHARE_TEXTS, TIMELINE_PAPER_SHARE_TEXTS, TIMELINE_PEERS_TEXTS,
-        TIMELINE_RELATIVE_IMPACT_TEXTS,
+        TIMELINE_VS_EXPECTED_TEXTS,
     },
 };
 use serde::Serialize;
@@ -48,17 +48,17 @@ pub const TOP_MEAN: &str = "top_mean";
 pub const H_INDEX: &str = "h_index";
 pub const H_INDEX_SINCE: [&str; H_SINCE.len()] = ["h_index_since_2010", "h_index_since_2020"];
 pub const POPULATION: &str = "population";
-pub const RELATIVE_IMPACT: &str = RELATIVE_IMPACT_TEXTS.id;
-pub const RELATIVE_IMPACT_RAW: &str = "relative_impact_raw";
-pub const RELATIVE_IMPACT_WHOLE_CREDIT: &str = "relative_impact_whole_credit";
-pub const RELATIVE_IMPACT_WHOLE_CREDIT_RAW: &str = "relative_impact_whole_credit_raw";
-pub const WINDOW_RELATIVE_IMPACT: &str = "window_relative_impact";
-pub const WINDOW_RELATIVE_IMPACT_RAW: &str = "window_relative_impact_raw";
-pub const WINDOW_RELATIVE_IMPACT_WHOLE_CREDIT: &str = "window_relative_impact_whole_credit";
-pub const WINDOW_RELATIVE_IMPACT_WHOLE_CREDIT_RAW: &str = "window_relative_impact_whole_credit_raw";
+pub const VS_EXPECTED: &str = VS_EXPECTED_TEXTS.id;
+pub const VS_EXPECTED_RAW: &str = "vs_expected_raw";
+pub const VS_EXPECTED_WHOLE_CREDIT: &str = "vs_expected_whole_credit";
+pub const VS_EXPECTED_WHOLE_CREDIT_RAW: &str = "vs_expected_whole_credit_raw";
+pub const WINDOW_VS_EXPECTED: &str = "window_vs_expected";
+pub const WINDOW_VS_EXPECTED_RAW: &str = "window_vs_expected_raw";
+pub const WINDOW_VS_EXPECTED_WHOLE_CREDIT: &str = "window_vs_expected_whole_credit";
+pub const WINDOW_VS_EXPECTED_WHOLE_CREDIT_RAW: &str = "window_vs_expected_whole_credit_raw";
 pub const WINDOW_PAPER_SCORE: &str = "window_paper_score";
-pub const FIELD_RELATIVE_IMPACT: &str = "field_relative_impact";
-pub const FIELD_RELATIVE_IMPACT_RAW: &str = "field_relative_impact_raw";
+pub const FIELD_VS_EXPECTED: &str = "field_vs_expected";
+pub const FIELD_VS_EXPECTED_RAW: &str = "field_vs_expected_raw";
 pub const STEADIED_HIT_RATE: &str = "steadied_hit_rate";
 pub const TOTAL_PAPER_SCORE_PER_CAPITA: &str = "total_paper_score_per_capita";
 pub const HIT_PAPERS_PER_CAPITA: &str = "hit_papers_per_capita";
@@ -81,27 +81,28 @@ pub const ERA: (RawYear, RawYear) = (
 
 const READ: &[Column] = &[];
 
-// The relative impacts read without the pad, beside their steadied values.
+// The citations-vs.-expected metrics read without the pad, beside their steadied values.
 const UNSTEADIED_TWINS: [&str; 5] = [
-    RELATIVE_IMPACT_RAW,
-    RELATIVE_IMPACT_WHOLE_CREDIT_RAW,
-    WINDOW_RELATIVE_IMPACT_RAW,
-    WINDOW_RELATIVE_IMPACT_WHOLE_CREDIT_RAW,
-    FIELD_RELATIVE_IMPACT_RAW,
+    VS_EXPECTED_RAW,
+    VS_EXPECTED_WHOLE_CREDIT_RAW,
+    WINDOW_VS_EXPECTED_RAW,
+    WINDOW_VS_EXPECTED_WHOLE_CREDIT_RAW,
+    FIELD_VS_EXPECTED_RAW,
 ];
 
 const UNSTEADIED: &str = "Unsteadied, to read beside the steadied value.";
-// What the window and field relative impacts divide, the sentence each one's steadied and
-// unsteadied twins share; the all-time one's is the `impact_all_time` text variable.
-const IMPACT_WINDOW: &str = "The citations received in the year window over what the entity's papers usually draw in those years";
-const IMPACT_FIELD: &str = "Citations from papers in the chosen field over what the entity's papers would draw from it if the field cited every paper alike";
+// What the window's and the field's citations vs. expected divide, the sentence each one's
+// steadied and unsteadied twins share; the all-time one's is the `vs_expected_all_time` text
+// variable.
+const VS_EXPECTED_WINDOW: &str = "The citations received in the year window over what the entity's papers usually draw in those years";
+const VS_EXPECTED_FIELD: &str = "Citations from papers in the chosen field over what the entity's papers would draw from it if the field cited every paper alike";
 
-const RELATIVE_IMPACT_DECL: MetricDecl = MetricDecl {
-    id: RELATIVE_IMPACT,
-    label: RELATIVE_IMPACT_TEXTS.label,
+const VS_EXPECTED_DECL: MetricDecl = MetricDecl {
+    id: VS_EXPECTED,
+    label: VS_EXPECTED_TEXTS.label,
     header: None,
-    meaning: "{impact_all_time}: 1× is typical, 2× twice that.{credit_sharing} {steadying}",
-    rationale: RELATIVE_IMPACT_TEXTS.rationale,
+    meaning: "{vs_expected_all_time}: 1× is typical, 2× twice that.{credit_sharing} {steadying}",
+    rationale: VS_EXPECTED_TEXTS.rationale,
     value: ValueType::Multiple,
     param: None,
     reads: &[Column::ImpactTotals],
@@ -109,25 +110,25 @@ const RELATIVE_IMPACT_DECL: MetricDecl = MetricDecl {
     profile: None,
 };
 
-const WINDOW_RELATIVE_IMPACT_DECL: MetricDecl = MetricDecl {
-    id: WINDOW_RELATIVE_IMPACT,
-    label: "Relative impact in a year window",
-    header: Some("Relative impact {window}"),
-    meaning: "{impact_window}: every paper published by the window's end counts against papers of its fields and age.{credit_sharing} {steadying}",
+const WINDOW_VS_EXPECTED_DECL: MetricDecl = MetricDecl {
+    id: WINDOW_VS_EXPECTED,
+    label: "Citations vs. expected in a year window",
+    header: Some("Citations vs. expected {window}"),
+    meaning: "{vs_expected_window}: every paper published by the window's end counts against papers of its fields and age.{credit_sharing} {steadying}",
     param: Some(Param::Window),
     reads: &[Column::ImpactEra],
-    ..RELATIVE_IMPACT_DECL
+    ..VS_EXPECTED_DECL
 };
 
-const FIELD_RELATIVE_IMPACT_DECL: MetricDecl = MetricDecl {
-    id: FIELD_RELATIVE_IMPACT,
-    label: "Field relative impact",
-    header: Some("{subfield} relative impact"),
-    meaning: "{impact_field}: 1× is typical. Ranks the entities of one field by the attention they draw from it for what their papers are. {whole_credit} {steadying}",
+const FIELD_VS_EXPECTED_DECL: MetricDecl = MetricDecl {
+    id: FIELD_VS_EXPECTED,
+    label: "Field citations vs. expected",
+    header: Some("{subfield} citations vs. expected"),
+    meaning: "{vs_expected_field}: 1× is typical. Ranks the entities of one field by the attention they draw from it for what their papers are. {whole_credit} {steadying}",
     rationale: None,
     param: Some(Param::Subfield),
     reads: &[Column::SubfieldCiting, Column::ImpactTotals],
-    ..RELATIVE_IMPACT_DECL
+    ..VS_EXPECTED_DECL
 };
 
 const H_INDEX_SINCE_DECL: MetricDecl = MetricDecl {
@@ -210,29 +211,29 @@ pub const METRICS: &[MetricDecl] = &[
         cost: Cost::Read,
         profile: None,
     },
-    RELATIVE_IMPACT_DECL,
+    VS_EXPECTED_DECL,
     MetricDecl {
-        id: RELATIVE_IMPACT_RAW,
-        label: "Relative impact, unsteadied",
-        meaning: "{impact_all_time}.{credit_sharing} {unsteadied}",
+        id: VS_EXPECTED_RAW,
+        label: "Citations vs. expected, unsteadied",
+        meaning: "{vs_expected_all_time}.{credit_sharing} {unsteadied}",
         rationale: None,
-        ..RELATIVE_IMPACT_DECL
+        ..VS_EXPECTED_DECL
     },
     MetricDecl {
-        id: RELATIVE_IMPACT_WHOLE_CREDIT,
-        label: "Relative impact, whole credit",
-        meaning: "{impact_all_time}: 1× is typical. {whole_credit} {steadying}",
+        id: VS_EXPECTED_WHOLE_CREDIT,
+        label: "Citations vs. expected, whole credit",
+        meaning: "{vs_expected_all_time}: 1× is typical. {whole_credit} {steadying}",
         rationale: None,
         reads: &[Column::Citations, Column::ImpactTotalsWholeCredit],
-        ..RELATIVE_IMPACT_DECL
+        ..VS_EXPECTED_DECL
     },
     MetricDecl {
-        id: RELATIVE_IMPACT_WHOLE_CREDIT_RAW,
-        label: "Relative impact, whole credit, unsteadied",
-        meaning: "{impact_all_time}. {whole_credit} {unsteadied}",
+        id: VS_EXPECTED_WHOLE_CREDIT_RAW,
+        label: "Citations vs. expected, whole credit, unsteadied",
+        meaning: "{vs_expected_all_time}. {whole_credit} {unsteadied}",
         rationale: None,
         reads: &[Column::Citations, Column::ImpactTotalsWholeCredit],
-        ..RELATIVE_IMPACT_DECL
+        ..VS_EXPECTED_DECL
     },
     MetricDecl {
         id: STEADIED_HIT_RATE,
@@ -360,13 +361,13 @@ pub const METRICS: &[MetricDecl] = &[
         cost: Cost::Read,
         profile: None,
     },
-    FIELD_RELATIVE_IMPACT_DECL,
+    FIELD_VS_EXPECTED_DECL,
     MetricDecl {
-        id: FIELD_RELATIVE_IMPACT_RAW,
-        label: "Field relative impact, unsteadied",
-        header: Some("{subfield} relative impact, unsteadied"),
-        meaning: "{impact_field}. {whole_credit} {unsteadied}",
-        ..FIELD_RELATIVE_IMPACT_DECL
+        id: FIELD_VS_EXPECTED_RAW,
+        label: "Field citations vs. expected, unsteadied",
+        header: Some("{subfield} citations vs. expected, unsteadied"),
+        meaning: "{vs_expected_field}. {whole_credit} {unsteadied}",
+        ..FIELD_VS_EXPECTED_DECL
     },
     MetricDecl {
         id: FIELD_SHARE,
@@ -409,39 +410,39 @@ pub const METRICS: &[MetricDecl] = &[
         label: "Total paper score in a year window",
         header: Some("Paper score {window}"),
         meaning: "Sum of the paper scores of the entity's papers published in the year window, each counted with its credit share, as in the total paper score.",
-        rationale: Some("The volume beside the window's relative impact: how much well-cited work the entity published then."),
+        rationale: Some("The volume beside the window's citations vs. expected: how much well-cited work the entity published then."),
         value: ValueType::Score,
         param: Some(Param::Window),
         reads: &[Column::ScoreEra],
         cost: Cost::Read,
         profile: None,
     },
-    WINDOW_RELATIVE_IMPACT_DECL,
+    WINDOW_VS_EXPECTED_DECL,
     MetricDecl {
-        id: WINDOW_RELATIVE_IMPACT_RAW,
-        label: "Relative impact in a year window, unsteadied",
-        header: Some("Relative impact {window}, unsteadied"),
-        meaning: "{impact_window}.{credit_sharing} {unsteadied}",
+        id: WINDOW_VS_EXPECTED_RAW,
+        label: "Citations vs. expected in a year window, unsteadied",
+        header: Some("Citations vs. expected {window}, unsteadied"),
+        meaning: "{vs_expected_window}.{credit_sharing} {unsteadied}",
         rationale: None,
-        ..WINDOW_RELATIVE_IMPACT_DECL
+        ..WINDOW_VS_EXPECTED_DECL
     },
     MetricDecl {
-        id: WINDOW_RELATIVE_IMPACT_WHOLE_CREDIT,
-        label: "Relative impact in a year window, whole credit",
-        header: Some("Relative impact {window}, whole credit"),
-        meaning: "{impact_window}: 1× is typical. {whole_credit} {steadying}",
+        id: WINDOW_VS_EXPECTED_WHOLE_CREDIT,
+        label: "Citations vs. expected in a year window, whole credit",
+        header: Some("Citations vs. expected {window}, whole credit"),
+        meaning: "{vs_expected_window}: 1× is typical. {whole_credit} {steadying}",
         rationale: None,
         reads: &[Column::YearlyCites, Column::ImpactEraWholeCredit],
-        ..WINDOW_RELATIVE_IMPACT_DECL
+        ..WINDOW_VS_EXPECTED_DECL
     },
     MetricDecl {
-        id: WINDOW_RELATIVE_IMPACT_WHOLE_CREDIT_RAW,
-        label: "Relative impact in a year window, whole credit, unsteadied",
-        header: Some("Relative impact {window}, whole credit, unsteadied"),
-        meaning: "{impact_window}. {whole_credit} {unsteadied}",
+        id: WINDOW_VS_EXPECTED_WHOLE_CREDIT_RAW,
+        label: "Citations vs. expected in a year window, whole credit, unsteadied",
+        header: Some("Citations vs. expected {window}, whole credit, unsteadied"),
+        meaning: "{vs_expected_window}. {whole_credit} {unsteadied}",
         rationale: None,
         reads: &[Column::YearlyCites, Column::ImpactEraWholeCredit],
-        ..WINDOW_RELATIVE_IMPACT_DECL
+        ..WINDOW_VS_EXPECTED_DECL
     },
     MetricDecl {
         id: CITED_FROM,
@@ -606,8 +607,8 @@ pub enum Column {
     YearlyCites,
     Countries,
     City,
-    // The relative impact's records, with shared credit where the root shares it; the whole-credit
-    // twins exist only there.
+    // The records citations vs. expected reads, with shared credit where the root shares it; the
+    // whole-credit twins exist only there.
     ImpactTotals,
     ImpactTotalsWholeCredit,
     ImpactEra,
@@ -676,23 +677,23 @@ impl MetricDecl {
                     c => fc as f64 / c as f64,
                 })
             }
-            (RELATIVE_IMPACT | RELATIVE_IMPACT_RAW, _) => ratio(cols.impact(dm, false), self.pad()),
-            (RELATIVE_IMPACT_WHOLE_CREDIT | RELATIVE_IMPACT_WHOLE_CREDIT_RAW, _)
+            (VS_EXPECTED | VS_EXPECTED_RAW, _) => ratio(cols.impact(dm, false), self.pad()),
+            (VS_EXPECTED_WHOLE_CREDIT | VS_EXPECTED_WHOLE_CREDIT_RAW, _)
                 if cols.shares_credit() =>
             {
                 ratio(cols.impact(dm, true), self.pad())
             }
-            (WINDOW_RELATIVE_IMPACT | WINDOW_RELATIVE_IMPACT_RAW, Arg::Window(from, to)) => {
+            (WINDOW_VS_EXPECTED | WINDOW_VS_EXPECTED_RAW, Arg::Window(from, to)) => {
                 ratio(cols.window_impact(dm, from, to, false), self.pad())
             }
             (
-                WINDOW_RELATIVE_IMPACT_WHOLE_CREDIT | WINDOW_RELATIVE_IMPACT_WHOLE_CREDIT_RAW,
+                WINDOW_VS_EXPECTED_WHOLE_CREDIT | WINDOW_VS_EXPECTED_WHOLE_CREDIT_RAW,
                 Arg::Window(from, to),
             ) if cols.shares_credit() => ratio(cols.window_impact(dm, from, to, true), self.pad()),
             (WINDOW_PAPER_SCORE, Arg::Window(from, to)) => {
                 num(cols.window_score(dm, from, to)? as f64)
             }
-            (FIELD_RELATIVE_IMPACT | FIELD_RELATIVE_IMPACT_RAW, Arg::Subfield(sf)) => {
+            (FIELD_VS_EXPECTED | FIELD_VS_EXPECTED_RAW, Arg::Subfield(sf)) => {
                 let expected =
                     f64::from(cols.expected_totals[dm]) * f64::from(gets.citing_share[sf]);
                 ratio((cols.field_citations(dm, sf)? as f64, expected), self.pad())
@@ -719,7 +720,7 @@ impl MetricDecl {
         }
     }
 
-    // The citations a relative-impact read is padded with: none for an unsteadied twin.
+    // The citations a read of citations vs. expected is padded with: none for an unsteadied twin.
     fn pad(&self) -> f64 {
         if UNSTEADIED_TWINS.contains(&self.id) {
             0.0
@@ -853,8 +854,8 @@ impl RootColumns {
         self.shared_credit_impact.is_some()
     }
 
-    // A relative impact's all-time citations received and expected, with shared credit where the
-    // root shares it and `whole_credit` is not asked for.
+    // The all-time citations received and expected that citations vs. expected divides, with
+    // shared credit where the root shares it and `whole_credit` is not asked for.
     pub fn impact(&self, dm: usize, whole_credit: bool) -> (f64, f64) {
         match self.shared_credit_impact.as_ref().filter(|_| !whole_credit) {
             Some(t) => (t.totals[dm].observed.into(), t.totals[dm].expected.into()),
@@ -981,10 +982,10 @@ pub fn methodology_texts() -> Vec<ItemTexts> {
     [
         PAPER_SCORE_TEXTS,
         HIT_PAPER_TEXTS,
-        RELATIVE_IMPACT_TEXTS,
+        VS_EXPECTED_TEXTS,
         STEADYING_TEXTS,
         CREDIT_SHARE_TEXTS,
-        TIMELINE_RELATIVE_IMPACT_TEXTS,
+        TIMELINE_VS_EXPECTED_TEXTS,
         TIMELINE_PAPER_SHARE_TEXTS,
         TIMELINE_HIT_SHARE_TEXTS,
         TIMELINE_PEERS_TEXTS,
@@ -1004,8 +1005,8 @@ fn vars() -> Vec<(&'static str, String)> {
     vars.push(("era_from", ERA.0.to_string()));
     vars.push(("aff_countries", N_AFF_COUNTRIES.to_string()));
     vars.push(("unsteadied", UNSTEADIED.to_string()));
-    vars.push(("impact_window", IMPACT_WINDOW.to_string()));
-    vars.push(("impact_field", IMPACT_FIELD.to_string()));
+    vars.push(("vs_expected_window", VS_EXPECTED_WINDOW.to_string()));
+    vars.push(("vs_expected_field", VS_EXPECTED_FIELD.to_string()));
     vars
 }
 

@@ -10,7 +10,7 @@ use wiretypes::wire;
 use crate::{
     env_consts::START_YEAR,
     expected::N_YEARS,
-    metrics::{steadied, Texts, LAST_SCORED_YEAR, RELATIVE_IMPACT_TEXTS},
+    metrics::{steadied, Texts, LAST_SCORED_YEAR, VS_EXPECTED_TEXTS},
 };
 
 #[wire]
@@ -35,10 +35,10 @@ pub type YearScores = [f32; N_YEARS];
 const FIRST_INDEX: usize = 1;
 const SHOWN: usize = (LAST_SCORED_YEAR - START_YEAR) as usize + 1;
 
-pub const TIMELINE_RELATIVE_IMPACT_TEXTS: Texts = Texts {
-    id: "timeline_relative_impact",
-    label: RELATIVE_IMPACT_TEXTS.label,
-    header: Some("impact"),
+pub const TIMELINE_VS_EXPECTED_TEXTS: Texts = Texts {
+    id: "timeline_vs_expected",
+    label: VS_EXPECTED_TEXTS.label,
+    header: Some("vs. expected"),
     meaning: "Citations received each year over what papers of the same fields and ages drew that year: 1× is typical, 2× twice that. Each year counts the {timeline_window} years around it, from the first whose papers were expected to draw {timeline_evidence} citations in them.",
     rationale: Some("A year's citations go to the whole body of work, old papers against what old papers still draw, so the line follows how the entity's work is cited, not how much of it is new. Before enough citations are expected, a few papers would swing it."),
 };
@@ -63,7 +63,7 @@ pub const TIMELINE_PEERS_TEXTS: Texts = Texts {
     id: TIMELINE_PEERS_ID,
     label: "Compared with",
     header: None,
-    meaning: "The {timeline_peers} entities whose papers and hit papers ran closest to this one's over the last {timeline_peer_years} finished years: an institution's from its own country, a source's from its peers (the sources cited by the same fields), a country's from every country. An institution's relative impact is also drawn beside its country's.",
+    meaning: "The {timeline_peers} entities whose papers and hit papers ran closest to this one's over the last {timeline_peer_years} finished years: an institution's from its own country, a source's from its peers (the sources cited by the same fields), a country's from every country. An institution's line of citations vs. expected is also drawn beside its country's.",
     rationale: None,
 };
 
@@ -73,8 +73,8 @@ pub const TIMELINE_PEERS_TEXTS: Texts = Texts {
 pub struct TimelineSpec {
     // A value sums the years within this many of it.
     pub half_window: usize,
-    // The expected citations a relative-impact value's years need; the first year with them opens
-    // the timeline.
+    // The expected citations a window needs before its citations vs. expected is plotted; the first
+    // year with them opens the timeline.
     pub evidence: f64,
     // Timeline peers ran nearest over this many last finished years, cut into this many blocks.
     pub peer_years: usize,
@@ -106,17 +106,17 @@ pub struct YearSums<'a> {
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum TimelineMetric {
-    RelativeImpact,
+    VsExpected,
     PaperShare,
     HitShare,
 }
 
 impl TimelineMetric {
-    pub const ALL: [Self; 3] = [Self::RelativeImpact, Self::PaperShare, Self::HitShare];
+    pub const ALL: [Self; 3] = [Self::VsExpected, Self::PaperShare, Self::HitShare];
 
     pub fn texts(self) -> &'static Texts {
         match self {
-            Self::RelativeImpact => &TIMELINE_RELATIVE_IMPACT_TEXTS,
+            Self::VsExpected => &TIMELINE_VS_EXPECTED_TEXTS,
             Self::PaperShare => &TIMELINE_PAPER_SHARE_TEXTS,
             Self::HitShare => &TIMELINE_HIT_SHARE_TEXTS,
         }
@@ -126,7 +126,7 @@ impl TimelineMetric {
     pub fn values(self, own: &YearSums, world: &WorldTimeline, from: usize) -> Vec<Option<f64>> {
         (from..SHOWN)
             .map(|i| match self {
-                Self::RelativeImpact => {
+                Self::VsExpected => {
                     let expected = window(&own.rec.expected, i);
                     (expected >= TIMELINE.evidence)
                         .then(|| window(&own.rec.citations, i) / expected)
@@ -186,7 +186,7 @@ mod tests {
     }
 
     #[test]
-    fn relative_impact_waits_for_enough_expected_citations() {
+    fn vs_expected_waits_for_enough_expected_citations() {
         let width = (2 * TIMELINE.half_window + 1) as f32;
         let thin = rec(1, 2, TIMELINE.evidence as f32 / width / 2.0);
         assert_eq!(first_year(&thin), FIRST_INDEX);
@@ -199,8 +199,8 @@ mod tests {
             rec: &thin,
             hits: &hits,
         };
-        let ri = TimelineMetric::RelativeImpact.values(&own, &world, FIRST_INDEX);
-        assert!(ri.iter().all(Option::is_none));
+        let ratios = TimelineMetric::VsExpected.values(&own, &world, FIRST_INDEX);
+        assert!(ratios.iter().all(Option::is_none));
         let shares = TimelineMetric::PaperShare.values(&own, &world, FIRST_INDEX);
         assert_eq!(shares.len(), SHOWN - FIRST_INDEX);
         assert!(shares.iter().all(|s| (s.unwrap() - 0.1).abs() < 1e-12));
@@ -213,8 +213,8 @@ mod tests {
         };
         let from = first_year(&enough);
         assert_eq!(from, FIRST_INDEX + TIMELINE.half_window);
-        let ri = TimelineMetric::RelativeImpact.values(&own, &world, from);
-        let (last, full) = ri.split_last().unwrap();
+        let ratios = TimelineMetric::VsExpected.values(&own, &world, from);
+        let (last, full) = ratios.split_last().unwrap();
         assert!(full.iter().all(|v| (v.unwrap() - 2.0).abs() < 1e-6));
         assert_eq!(*last, None, "the unfinished year is no part of a window");
     }

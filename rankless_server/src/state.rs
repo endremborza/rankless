@@ -180,7 +180,8 @@ pub(crate) fn serializable_ext(
 }
 
 // A timeline root's metrics from its first plotted year on, each with the entity's line, its
-// country's for an institution's relative impact, and its timeline peers'; None for another root.
+// country's for an institution's citations vs. expected, and its timeline peers'; None for another
+// root.
 pub(crate) fn timeline(
     etype: &str,
     dm_id: usize,
@@ -207,14 +208,14 @@ pub(crate) fn timeline(
         .iter()
         .map(|&metric| {
             entries.truncate(1);
-            if metric == TimelineMetric::RelativeImpact {
+            if metric == TimelineMetric::VsExpected {
                 entries.extend(country.map(|c| (Countries::NAME, c)));
             }
             entries.extend(peers.clone());
             TimelineSeries {
                 id: metric.texts().id,
                 value: match metric {
-                    TimelineMetric::RelativeImpact => ValueType::Multiple,
+                    TimelineMetric::VsExpected => ValueType::Multiple,
                     TimelineMetric::PaperShare | TimelineMetric::HitShare => ValueType::Share,
                 },
                 lines: entries
