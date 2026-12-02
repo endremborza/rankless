@@ -1,14 +1,20 @@
 use dmove::{Entity, MappableEntity, MarkedAttribute, NamespacedEntity, VariableSizeAttribute};
 
-pub struct CountriesWeightedPaperScore {}
+pub struct CountriesScoreEra {}
+
+pub struct YearsWorldTimeline {}
 
 pub struct SourcesScoredPaperCount {}
+
+pub struct SourcesTimelinePeers {}
 
 pub struct CountriesHits {}
 
 pub struct InstitutionsTopMeanPaperScore {}
 
 pub struct InstitutionsHits {}
+
+pub struct InstitutionsScoreEra {}
 
 pub struct TopicsHits {}
 
@@ -20,45 +26,97 @@ pub struct SubfieldsHIndexSince {}
 
 pub struct SubfieldsScoredPaperCount {}
 
+pub struct InstitutionsTimelineHits {}
+
 pub struct InstitutionsHIndexSince {}
 
 pub struct SourcesTopMeanPaperScore {}
 
 pub struct AuthorsHIndex {}
 
+pub struct InstitutionsTimelinePeers {}
+
+pub struct AuthorsTotalPaperScore {}
+
 pub struct HitPapersPeers {}
 
 pub struct CountriesScoredPaperCount {}
-
-pub struct InstitutionsWeightedPaperScore {}
 
 pub struct CountriesHIndex {}
 
 pub struct CountriesHIndexSince {}
 
+pub struct AuthorsScoreEra {}
+
+pub struct CountriesTimelineHits {}
+
 pub struct SubfieldsHIndex {}
 
-pub struct AuthorsWeightedPaperScore {}
+pub struct InstitutionsTotalPaperScore {}
 
-pub struct AuthorsHits {}
+pub struct CountriesTotalPaperScore {}
+
+pub struct CountriesTimelinePeers {}
 
 pub struct InstitutionsScoredPaperCount {}
 
+pub struct AuthorsHits {}
+
+pub struct SourcesTimelineHits {}
+
 pub struct HitPapersSemanticIds {}
-
-pub struct HitPapersCitRankLadder {}
-
-pub struct InstitutionsHIndex {}
 
 pub struct CountriesTopMeanPaperScore {}
 
+pub struct InstitutionsHIndex {}
+
 pub struct AuthorsTopMeanPaperScore {}
 
-pub struct SubfieldsHits {}
+pub struct HitPapersCitRankLadder {}
 
 pub struct SourcesHIndexSince {}
 
+pub struct SubfieldsHits {}
+
 pub struct SourcesHits {}
+
+impl Entity for YearsWorldTimeline {
+    type T = crate::timeline::WorldTimeline;
+    const N: usize = 1;
+    const NAME: &str = "years-world-timeline";
+}
+
+impl MappableEntity for YearsWorldTimeline {
+    type KeyType = usize;
+}
+
+impl NamespacedEntity for YearsWorldTimeline {
+    const NS: &str = "derive_links4";
+}
+
+impl MarkedAttribute<crate::common::WorldTimelineMarker>
+    for crate::steps::a1_entity_mapping::Years
+{
+    type AttributeEntity = YearsWorldTimeline;
+}
+
+impl Entity for CountriesScoreEra {
+    type T = [f32; 11];
+    const N: usize = 234;
+    const NAME: &str = "countries-score-era";
+}
+
+impl MappableEntity for CountriesScoreEra {
+    type KeyType = usize;
+}
+
+impl NamespacedEntity for CountriesScoreEra {
+    const NS: &str = "derive_links4";
+}
+
+impl MarkedAttribute<crate::common::ScoreEraMarker> for crate::gen::a1_entity_mapping::Countries {
+    type AttributeEntity = CountriesScoreEra;
+}
 
 impl Entity for CountriesScoredPaperCount {
     type T = u32;
@@ -118,24 +176,24 @@ impl MarkedAttribute<crate::common::HIndexSinceMarker>
     type AttributeEntity = CountriesHIndexSince;
 }
 
-impl Entity for CountriesWeightedPaperScore {
+impl Entity for CountriesTotalPaperScore {
     type T = f32;
     const N: usize = 234;
-    const NAME: &str = "countries-weighted-paper-score";
+    const NAME: &str = "countries-total-paper-score";
 }
 
-impl MappableEntity for CountriesWeightedPaperScore {
+impl MappableEntity for CountriesTotalPaperScore {
     type KeyType = usize;
 }
 
-impl NamespacedEntity for CountriesWeightedPaperScore {
+impl NamespacedEntity for CountriesTotalPaperScore {
     const NS: &str = "derive_links4";
 }
 
-impl MarkedAttribute<crate::common::WeightedPaperScoreMarker>
+impl MarkedAttribute<crate::common::TotalPaperScoreMarker>
     for crate::gen::a1_entity_mapping::Countries
 {
-    type AttributeEntity = CountriesWeightedPaperScore;
+    type AttributeEntity = CountriesTotalPaperScore;
 }
 
 impl Entity for CountriesTopMeanPaperScore {
@@ -156,6 +214,46 @@ impl MarkedAttribute<crate::common::TopMeanPaperScoreMarker>
     for crate::gen::a1_entity_mapping::Countries
 {
     type AttributeEntity = CountriesTopMeanPaperScore;
+}
+
+impl Entity for CountriesTimelinePeers {
+    type T = [u8; 3];
+    const N: usize = 234;
+    const NAME: &str = "countries-timeline-peers";
+}
+
+impl MappableEntity for CountriesTimelinePeers {
+    type KeyType = usize;
+}
+
+impl NamespacedEntity for CountriesTimelinePeers {
+    const NS: &str = "derive_links4";
+}
+
+impl MarkedAttribute<crate::common::TimelinePeerMarker>
+    for crate::gen::a1_entity_mapping::Countries
+{
+    type AttributeEntity = CountriesTimelinePeers;
+}
+
+impl Entity for CountriesTimelineHits {
+    type T = [u32; 77];
+    const N: usize = 234;
+    const NAME: &str = "countries-timeline-hits";
+}
+
+impl MappableEntity for CountriesTimelineHits {
+    type KeyType = usize;
+}
+
+impl NamespacedEntity for CountriesTimelineHits {
+    const NS: &str = "derive_links4";
+}
+
+impl MarkedAttribute<crate::common::TimelineHitsMarker>
+    for crate::gen::a1_entity_mapping::Countries
+{
+    type AttributeEntity = CountriesTimelineHits;
 }
 
 impl Entity for SubfieldsScoredPaperCount {
@@ -292,6 +390,62 @@ impl MarkedAttribute<crate::common::TopMeanPaperScoreMarker>
     type AttributeEntity = SourcesTopMeanPaperScore;
 }
 
+impl Entity for SourcesTimelinePeers {
+    type T = [u16; 3];
+    const N: usize = 46572;
+    const NAME: &str = "sources-timeline-peers";
+}
+
+impl MappableEntity for SourcesTimelinePeers {
+    type KeyType = usize;
+}
+
+impl NamespacedEntity for SourcesTimelinePeers {
+    const NS: &str = "derive_links4";
+}
+
+impl MarkedAttribute<crate::common::TimelinePeerMarker> for crate::gen::a1_entity_mapping::Sources {
+    type AttributeEntity = SourcesTimelinePeers;
+}
+
+impl Entity for SourcesTimelineHits {
+    type T = [u32; 77];
+    const N: usize = 46572;
+    const NAME: &str = "sources-timeline-hits";
+}
+
+impl MappableEntity for SourcesTimelineHits {
+    type KeyType = usize;
+}
+
+impl NamespacedEntity for SourcesTimelineHits {
+    const NS: &str = "derive_links4";
+}
+
+impl MarkedAttribute<crate::common::TimelineHitsMarker> for crate::gen::a1_entity_mapping::Sources {
+    type AttributeEntity = SourcesTimelineHits;
+}
+
+impl Entity for InstitutionsScoreEra {
+    type T = [f32; 11];
+    const N: usize = 31615;
+    const NAME: &str = "institutions-score-era";
+}
+
+impl MappableEntity for InstitutionsScoreEra {
+    type KeyType = usize;
+}
+
+impl NamespacedEntity for InstitutionsScoreEra {
+    const NS: &str = "derive_links4";
+}
+
+impl MarkedAttribute<crate::common::ScoreEraMarker>
+    for crate::gen::a1_entity_mapping::Institutions
+{
+    type AttributeEntity = InstitutionsScoreEra;
+}
+
 impl Entity for InstitutionsScoredPaperCount {
     type T = u32;
     const N: usize = 31615;
@@ -350,24 +504,24 @@ impl MarkedAttribute<crate::common::HIndexSinceMarker>
     type AttributeEntity = InstitutionsHIndexSince;
 }
 
-impl Entity for InstitutionsWeightedPaperScore {
+impl Entity for InstitutionsTotalPaperScore {
     type T = f32;
     const N: usize = 31615;
-    const NAME: &str = "institutions-weighted-paper-score";
+    const NAME: &str = "institutions-total-paper-score";
 }
 
-impl MappableEntity for InstitutionsWeightedPaperScore {
+impl MappableEntity for InstitutionsTotalPaperScore {
     type KeyType = usize;
 }
 
-impl NamespacedEntity for InstitutionsWeightedPaperScore {
+impl NamespacedEntity for InstitutionsTotalPaperScore {
     const NS: &str = "derive_links4";
 }
 
-impl MarkedAttribute<crate::common::WeightedPaperScoreMarker>
+impl MarkedAttribute<crate::common::TotalPaperScoreMarker>
     for crate::gen::a1_entity_mapping::Institutions
 {
-    type AttributeEntity = InstitutionsWeightedPaperScore;
+    type AttributeEntity = InstitutionsTotalPaperScore;
 }
 
 impl Entity for InstitutionsTopMeanPaperScore {
@@ -388,6 +542,64 @@ impl MarkedAttribute<crate::common::TopMeanPaperScoreMarker>
     for crate::gen::a1_entity_mapping::Institutions
 {
     type AttributeEntity = InstitutionsTopMeanPaperScore;
+}
+
+impl Entity for InstitutionsTimelinePeers {
+    type T = [u16; 3];
+    const N: usize = 31615;
+    const NAME: &str = "institutions-timeline-peers";
+}
+
+impl MappableEntity for InstitutionsTimelinePeers {
+    type KeyType = usize;
+}
+
+impl NamespacedEntity for InstitutionsTimelinePeers {
+    const NS: &str = "derive_links4";
+}
+
+impl MarkedAttribute<crate::common::TimelinePeerMarker>
+    for crate::gen::a1_entity_mapping::Institutions
+{
+    type AttributeEntity = InstitutionsTimelinePeers;
+}
+
+impl Entity for InstitutionsTimelineHits {
+    type T = [u32; 77];
+    const N: usize = 31615;
+    const NAME: &str = "institutions-timeline-hits";
+}
+
+impl MappableEntity for InstitutionsTimelineHits {
+    type KeyType = usize;
+}
+
+impl NamespacedEntity for InstitutionsTimelineHits {
+    const NS: &str = "derive_links4";
+}
+
+impl MarkedAttribute<crate::common::TimelineHitsMarker>
+    for crate::gen::a1_entity_mapping::Institutions
+{
+    type AttributeEntity = InstitutionsTimelineHits;
+}
+
+impl Entity for AuthorsScoreEra {
+    type T = [f32; 11];
+    const N: usize = 4196299;
+    const NAME: &str = "authors-score-era";
+}
+
+impl MappableEntity for AuthorsScoreEra {
+    type KeyType = usize;
+}
+
+impl NamespacedEntity for AuthorsScoreEra {
+    const NS: &str = "derive_links4";
+}
+
+impl MarkedAttribute<crate::common::ScoreEraMarker> for crate::gen::a1_entity_mapping::Authors {
+    type AttributeEntity = AuthorsScoreEra;
 }
 
 impl Entity for AuthorsScoredPaperCount {
@@ -428,24 +640,24 @@ impl MarkedAttribute<crate::common::HIndexMarker> for crate::gen::a1_entity_mapp
     type AttributeEntity = AuthorsHIndex;
 }
 
-impl Entity for AuthorsWeightedPaperScore {
+impl Entity for AuthorsTotalPaperScore {
     type T = f32;
     const N: usize = 4196299;
-    const NAME: &str = "authors-weighted-paper-score";
+    const NAME: &str = "authors-total-paper-score";
 }
 
-impl MappableEntity for AuthorsWeightedPaperScore {
+impl MappableEntity for AuthorsTotalPaperScore {
     type KeyType = usize;
 }
 
-impl NamespacedEntity for AuthorsWeightedPaperScore {
+impl NamespacedEntity for AuthorsTotalPaperScore {
     const NS: &str = "derive_links4";
 }
 
-impl MarkedAttribute<crate::common::WeightedPaperScoreMarker>
+impl MarkedAttribute<crate::common::TotalPaperScoreMarker>
     for crate::gen::a1_entity_mapping::Authors
 {
-    type AttributeEntity = AuthorsWeightedPaperScore;
+    type AttributeEntity = AuthorsTotalPaperScore;
 }
 
 impl Entity for AuthorsTopMeanPaperScore {

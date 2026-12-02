@@ -4,13 +4,17 @@ pub struct HitPaperYearlyCitations {}
 
 pub struct HitPapersTopPaperAuthors {}
 
+pub struct HitPapersTopCitingSubfields {}
+
+pub struct HitPapersTopJournals {}
+
+pub struct HitPapersExpectedTotal {}
+
 pub struct HitPapersEra {}
 
 pub struct HitPapersTopPaperSubfields {}
 
-pub struct HitPapersTopJournals {}
-
-pub struct HitPapersTopCitingSubfields {}
+pub struct HitPapersExpectedEra {}
 
 impl Entity for HitPapersEra {
     type T = [u32; 11];
@@ -30,6 +34,42 @@ impl MarkedAttribute<crate::common::YearlyCitationsMarker>
     for crate::gen::derive_links3::HitPapers
 {
     type AttributeEntity = HitPapersEra;
+}
+
+impl Entity for HitPapersExpectedEra {
+    type T = [f32; 11];
+    const N: usize = 465213;
+    const NAME: &str = "hit-papers-expected-era";
+}
+
+impl MappableEntity for HitPapersExpectedEra {
+    type KeyType = usize;
+}
+
+impl NamespacedEntity for HitPapersExpectedEra {
+    const NS: &str = "derive_links5";
+}
+
+impl MarkedAttribute<crate::common::ExpectedEraMarker> for crate::gen::derive_links3::HitPapers {
+    type AttributeEntity = HitPapersExpectedEra;
+}
+
+impl Entity for HitPapersExpectedTotal {
+    type T = f32;
+    const N: usize = 465213;
+    const NAME: &str = "hit-papers-expected-total";
+}
+
+impl MappableEntity for HitPapersExpectedTotal {
+    type KeyType = usize;
+}
+
+impl NamespacedEntity for HitPapersExpectedTotal {
+    const NS: &str = "derive_links5";
+}
+
+impl MarkedAttribute<crate::common::ExpectedTotalMarker> for crate::gen::derive_links3::HitPapers {
+    type AttributeEntity = HitPapersExpectedTotal;
 }
 
 impl Entity for HitPaperYearlyCitations {

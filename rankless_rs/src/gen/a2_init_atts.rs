@@ -12,6 +12,8 @@ pub struct AuthorsNameExts {}
 
 pub struct TopicSubfields {}
 
+pub struct CityRoles {}
+
 pub struct WorkReferences {}
 
 pub struct InstLocs {}
@@ -32,15 +34,17 @@ pub struct SourceAreaFields {}
 
 pub struct CountriesNames {}
 
-pub struct DiscardedAuthorshipPosition {}
+pub struct CityPopulations {}
 
 pub struct InstCities {}
 
+pub struct DiscardedAuthorshipPosition {}
+
 pub struct InstitutionsNames {}
 
-pub struct DiscardedAuthorsNames {}
-
 pub struct WorkDois {}
+
+pub struct DiscardedAuthorsNames {}
 
 pub struct AuthorWikiSlugs {}
 
@@ -72,9 +76,9 @@ pub struct WorkYears {}
 
 pub struct TopicsWikipedia {}
 
-pub struct FieldAncestors {}
-
 pub struct SubfieldAncestors {}
+
+pub struct FieldAncestors {}
 
 pub struct CountryCodesThree {}
 
@@ -412,7 +416,7 @@ impl MarkedAttribute<crate::common::NameMarker> for crate::gen::a1_entity_mappin
 
 impl Entity for CitiesNames {
     type T = String;
-    const N: usize = 17246;
+    const N: usize = 6638;
     const NAME: &str = "cities-names";
 }
 
@@ -422,7 +426,7 @@ impl MappableEntity for CitiesNames {
 
 impl VariableSizeAttribute for CitiesNames {
     type SizeType = u8;
-    type LocType = u32;
+    type LocType = u16;
 }
 
 impl NamespacedEntity for CitiesNames {
@@ -540,17 +544,31 @@ impl NamespacedEntity for InstCities {
     const NS: &str = "a2_init_atts";
 }
 
-impl Entity for AuthorNobels {
-    type T = (u8, u8);
-    const N: usize = 4196299;
-    const NAME: &str = "author-nobels";
+impl Entity for CityPopulations {
+    type T = u32;
+    const N: usize = 6638;
+    const NAME: &str = "city-populations";
 }
 
-impl MappableEntity for AuthorNobels {
+impl MappableEntity for CityPopulations {
     type KeyType = usize;
 }
 
-impl NamespacedEntity for AuthorNobels {
+impl NamespacedEntity for CityPopulations {
+    const NS: &str = "a2_init_atts";
+}
+
+impl Entity for CityRoles {
+    type T = u8;
+    const N: usize = 6638;
+    const NAME: &str = "city-roles";
+}
+
+impl MappableEntity for CityRoles {
+    type KeyType = usize;
+}
+
+impl NamespacedEntity for CityRoles {
     const NS: &str = "a2_init_atts";
 }
 
@@ -575,6 +593,20 @@ impl NamespacedEntity for SourcesNames {
 
 impl MarkedAttribute<crate::common::NameMarker> for crate::gen::a1_entity_mapping::Sources {
     type AttributeEntity = SourcesNames;
+}
+
+impl Entity for AuthorNobels {
+    type T = (u8, u8);
+    const N: usize = 4196299;
+    const NAME: &str = "author-nobels";
+}
+
+impl MappableEntity for AuthorNobels {
+    type KeyType = usize;
+}
+
+impl NamespacedEntity for AuthorNobels {
+    const NS: &str = "a2_init_atts";
 }
 
 impl Entity for DiscardedAuthorsNames {
@@ -686,31 +718,6 @@ impl NamespacedEntity for AuthorRawWorkCounts {
     const NS: &str = "a2_init_atts";
 }
 
-impl Entity for CountriesNameExts {
-    type T = String;
-    const N: usize = 234;
-    const NAME: &str = "countries-name-exts";
-}
-
-impl MappableEntity for CountriesNameExts {
-    type KeyType = usize;
-}
-
-impl VariableSizeAttribute for CountriesNameExts {
-    type SizeType = u8;
-    type LocType = u8;
-}
-
-impl NamespacedEntity for CountriesNameExts {
-    const NS: &str = "a2_init_atts";
-}
-
-impl MarkedAttribute<crate::common::NameExtensionMarker>
-    for crate::gen::a1_entity_mapping::Countries
-{
-    type AttributeEntity = CountriesNameExts;
-}
-
 impl Entity for SubfieldsNameExts {
     type T = String;
     const N: usize = 254;
@@ -734,6 +741,31 @@ impl MarkedAttribute<crate::common::NameExtensionMarker>
     for crate::gen::a1_entity_mapping::Subfields
 {
     type AttributeEntity = SubfieldsNameExts;
+}
+
+impl Entity for CountriesNameExts {
+    type T = String;
+    const N: usize = 234;
+    const NAME: &str = "countries-name-exts";
+}
+
+impl MappableEntity for CountriesNameExts {
+    type KeyType = usize;
+}
+
+impl VariableSizeAttribute for CountriesNameExts {
+    type SizeType = u8;
+    type LocType = u8;
+}
+
+impl NamespacedEntity for CountriesNameExts {
+    const NS: &str = "a2_init_atts";
+}
+
+impl MarkedAttribute<crate::common::NameExtensionMarker>
+    for crate::gen::a1_entity_mapping::Countries
+{
+    type AttributeEntity = CountriesNameExts;
 }
 
 impl Entity for SubfieldsWikipedia {
@@ -774,31 +806,6 @@ impl NamespacedEntity for TopicsWikipedia {
     const NS: &str = "a2_init_atts";
 }
 
-impl Entity for InstitutionsNameExts {
-    type T = String;
-    const N: usize = 31615;
-    const NAME: &str = "institutions-name-exts";
-}
-
-impl MappableEntity for InstitutionsNameExts {
-    type KeyType = usize;
-}
-
-impl VariableSizeAttribute for InstitutionsNameExts {
-    type SizeType = u16;
-    type LocType = u32;
-}
-
-impl NamespacedEntity for InstitutionsNameExts {
-    const NS: &str = "a2_init_atts";
-}
-
-impl MarkedAttribute<crate::common::NameExtensionMarker>
-    for crate::gen::a1_entity_mapping::Institutions
-{
-    type AttributeEntity = InstitutionsNameExts;
-}
-
 impl Entity for SourcesNameExts {
     type T = String;
     const N: usize = 46572;
@@ -822,6 +829,31 @@ impl MarkedAttribute<crate::common::NameExtensionMarker>
     for crate::gen::a1_entity_mapping::Sources
 {
     type AttributeEntity = SourcesNameExts;
+}
+
+impl Entity for InstitutionsNameExts {
+    type T = String;
+    const N: usize = 31615;
+    const NAME: &str = "institutions-name-exts";
+}
+
+impl MappableEntity for InstitutionsNameExts {
+    type KeyType = usize;
+}
+
+impl VariableSizeAttribute for InstitutionsNameExts {
+    type SizeType = u16;
+    type LocType = u32;
+}
+
+impl NamespacedEntity for InstitutionsNameExts {
+    const NS: &str = "a2_init_atts";
+}
+
+impl MarkedAttribute<crate::common::NameExtensionMarker>
+    for crate::gen::a1_entity_mapping::Institutions
+{
+    type AttributeEntity = InstitutionsNameExts;
 }
 
 impl Entity for AuthorsNameExts {
@@ -863,25 +895,6 @@ impl NamespacedEntity for SourceYearQs {
     const NS: &str = "a2_init_atts";
 }
 
-impl Entity for FieldAncestors {
-    type T = u8;
-    const N: usize = 28;
-    const NAME: &str = "field-ancestors";
-}
-
-impl MappableEntity for FieldAncestors {
-    type KeyType = usize;
-}
-
-impl NamespacedEntity for FieldAncestors {
-    const NS: &str = "a2_init_atts";
-}
-
-impl Link for FieldAncestors {
-    type Source = crate::gen::a1_entity_mapping::Fields;
-    type Target = crate::gen::a1_entity_mapping::Domains;
-}
-
 impl Entity for SubfieldAncestors {
     type T = u8;
     const N: usize = 254;
@@ -899,6 +912,25 @@ impl NamespacedEntity for SubfieldAncestors {
 impl Link for SubfieldAncestors {
     type Source = crate::gen::a1_entity_mapping::Subfields;
     type Target = crate::gen::a1_entity_mapping::Fields;
+}
+
+impl Entity for FieldAncestors {
+    type T = u8;
+    const N: usize = 28;
+    const NAME: &str = "field-ancestors";
+}
+
+impl MappableEntity for FieldAncestors {
+    type KeyType = usize;
+}
+
+impl NamespacedEntity for FieldAncestors {
+    const NS: &str = "a2_init_atts";
+}
+
+impl Link for FieldAncestors {
+    type Source = crate::gen::a1_entity_mapping::Fields;
+    type Target = crate::gen::a1_entity_mapping::Domains;
 }
 
 impl Entity for TopicSubfields {

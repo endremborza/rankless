@@ -2,85 +2,57 @@ use dmove::{
     Entity, Link, MappableEntity, MarkedAttribute, NamespacedEntity, VariableSizeAttribute,
 };
 
-pub struct CountriesTopPaperAuthors {}
-
 pub struct SubfieldWorks {}
 
 pub struct CountriesTopAffCountries {}
-
-pub struct CountriesTopCitingSubfields {}
 
 pub struct AuthorsYearCentroid {}
 
 pub struct SubfieldsTopCitingTopics {}
 
-pub struct AuthorsRelInsts {}
+pub struct SubfieldsExpectedTotal {}
 
 pub struct SubfieldsCitSubfields {}
 
 pub struct SourcesTopPaperAuthors {}
 
-pub struct InstitutionsTopPaperAuthors {}
+pub struct SourcesTimeline {}
 
 pub struct SourcesRefSubfields {}
 
-pub struct InstitutionsPapersYearly {}
+pub struct InstitutionsTopPaperAuthors {}
 
-pub struct SourcesPapersYearly {}
-
-pub struct CountriesCitSubfields {}
+pub struct InstitutionsSharedCreditImpactTotal {}
 
 pub struct TopicsCitationsYearly {}
 
-pub struct InstitutionsTopPaperTopics {}
-
 pub struct TopicsRefSubfields {}
-
-pub struct CountriesPapersYearly {}
 
 pub struct InstitutionsRelInsts {}
 
-pub struct InstitutionsRefSubfields {}
-
-pub struct SourcesTopCitingTopics {}
-
-pub struct AuthorsTopAffCountries {}
-
 pub struct WorkCountries {}
+
+pub struct InstitutionsRefSubfields {}
 
 pub struct InstitutionsCitSubfields {}
 
-pub struct SubfieldsTopCitingSubfields {}
-
-pub struct CountryWorks {}
-
-pub struct SourcesCitationsYearly {}
-
-pub struct SubfieldsRefSubfields {}
-
 pub struct CountriesTopPaperSubfields {}
-
-pub struct SourcePairsByPath {}
 
 pub struct InstitutionsCitationsYearly {}
 
-pub struct TopicsTopPaperAuthors {}
+pub struct CountriesTimeline {}
 
-pub struct CountriesCiteCount {}
+pub struct AuthorsSharedCreditImpactEra {}
+
+pub struct YearsExpectedCitations {}
 
 pub struct SourcesTopPaperTopics {}
 
-pub struct SourcesTopAffCountries {}
+pub struct CountriesCiteCount {}
 
 pub struct CountriesRefSubfields {}
 
-pub struct CountriesCitationsYearly {}
-
 pub struct SubfieldsPapersYearly {}
-
-pub struct TopicsTopAffCountries {}
-
-pub struct InstitutionsCiteCount {}
 
 pub struct InstitutionsTopPaperSubfields {}
 
@@ -88,23 +60,15 @@ pub struct InstitutionsTopCitingSubfields {}
 
 pub struct AuthorsCitSubfields {}
 
-pub struct AuthorsTopCitingSubfields {}
-
-pub struct InstitutionWorks {}
-
-pub struct AuthorsRefSubfields {}
-
-pub struct TopicsTopPaperSubfields {}
+pub struct SubfieldsExpectedEra {}
 
 pub struct CountriesRelInsts {}
 
-pub struct AuthorsCitationsYearly {}
+pub struct CountriesSharedCreditImpactTotal {}
 
-pub struct AuthorsTopPaperSubfields {}
+pub struct InstitutionsExpectedTotal {}
 
 pub struct SourcesTopJournals {}
-
-pub struct SubfieldsTopAffCountries {}
 
 pub struct InstitutionsTopAffCountries {}
 
@@ -116,9 +80,9 @@ pub struct SubfieldPairsByPath {}
 
 pub struct TopicsTopPaperTopics {}
 
-pub struct InstitutionsTopJournals {}
+pub struct CountriesSharedCreditImpactEra {}
 
-pub struct SubfieldsTopJournals {}
+pub struct InstitutionsTopJournals {}
 
 pub struct SourcesCiteCount {}
 
@@ -128,51 +92,39 @@ pub struct InstitutionsTopCitingTopics {}
 
 pub struct CountriesTopJournals {}
 
-pub struct AuthorsCiteCount {}
-
 pub struct SubfieldsRelInsts {}
-
-pub struct SubfieldsTopPaperAuthors {}
-
-pub struct TopicsPapersYearly {}
-
-pub struct TopicsCitSubfields {}
-
-pub struct SourcesCitSubfields {}
-
-pub struct TopicsTopCitingTopics {}
 
 pub struct TopicsTopJournals {}
 
+pub struct WorksCreditEarners {}
+
+pub struct SourcesCitSubfields {}
+
+pub struct TopicsCitSubfields {}
+
+pub struct InstitutionsExpectedEra {}
+
 pub struct AuthorsTopJournals {}
 
-pub struct SourcesTopPaperSubfields {}
+pub struct AuthorsExpectedTotal {}
 
 pub struct SourcesRelInsts {}
 
-pub struct SourcesTopCitingSubfields {}
-
-pub struct QsCiteCount {}
-
 pub struct SubfieldsCiteCount {}
+
+pub struct TopicsExpectedEra {}
+
+pub struct CountriesExpectedEra {}
 
 pub struct AuthorsTopCitingTopics {}
 
-pub struct AuthorsTopPaperAuthors {}
+pub struct AuthorsSharedCreditImpactTotal {}
 
 pub struct AuthorWorks {}
 
-pub struct TopicsCiteCount {}
-
 pub struct AuthorsTopPaperTopics {}
 
-pub struct SubfieldsTopPaperTopics {}
-
 pub struct SourceStats {}
-
-pub struct CountriesTopPaperTopics {}
-
-pub struct TopicsRelInsts {}
 
 pub struct WorkCitingCounts {}
 
@@ -180,7 +132,161 @@ pub struct SubfieldsTopPaperSubfields {}
 
 pub struct WorkTopSource {}
 
+pub struct TopicsExpectedTotal {}
+
+pub struct CountriesTopPaperAuthors {}
+
+pub struct CountriesTopCitingSubfields {}
+
+pub struct AuthorsRelInsts {}
+
+pub struct CountriesExpectedTotal {}
+
+pub struct InstitutionsPapersYearly {}
+
+pub struct SourcesPapersYearly {}
+
+pub struct CountriesCitSubfields {}
+
+pub struct InstitutionsTopPaperTopics {}
+
+pub struct AuthorsTopAffCountries {}
+
+pub struct CountriesPapersYearly {}
+
+pub struct SourcesTopCitingTopics {}
+
+pub struct SubfieldsTopCitingSubfields {}
+
+pub struct CountryWorks {}
+
+pub struct SourcesCitationsYearly {}
+
+pub struct SubfieldsRefSubfields {}
+
+pub struct SourcePairsByPath {}
+
+pub struct TopicsTopPaperAuthors {}
+
+pub struct InstitutionsTimeline {}
+
+pub struct InstitutionsCiteCount {}
+
+pub struct CountriesCitationsYearly {}
+
+pub struct SourcesTopAffCountries {}
+
+pub struct TopicsTopAffCountries {}
+
+pub struct AuthorsTopCitingSubfields {}
+
+pub struct InstitutionWorks {}
+
+pub struct AuthorsRefSubfields {}
+
+pub struct TopicsTopPaperSubfields {}
+
+pub struct AuthorsCitationsYearly {}
+
+pub struct AuthorsTopPaperSubfields {}
+
+pub struct SubfieldsTopAffCountries {}
+
+pub struct AuthorsExpectedEra {}
+
+pub struct SubfieldsTopJournals {}
+
+pub struct SourcesExpectedTotal {}
+
+pub struct AuthorsCiteCount {}
+
+pub struct TopicsPapersYearly {}
+
+pub struct SubfieldsTopPaperAuthors {}
+
+pub struct TopicsTopCitingTopics {}
+
+pub struct SourcesTopPaperSubfields {}
+
+pub struct SourcesTopCitingSubfields {}
+
+pub struct QsCiteCount {}
+
+pub struct AuthorsTopPaperAuthors {}
+
+pub struct TopicsCiteCount {}
+
+pub struct SubfieldsTopPaperTopics {}
+
+pub struct InstitutionsSharedCreditImpactEra {}
+
+pub struct CountriesTopPaperTopics {}
+
+pub struct TopicsRelInsts {}
+
+pub struct SourcesExpectedEra {}
+
+pub struct SubfieldsCitingShare {}
+
 pub struct SubfieldsCitationsYearly {}
+
+impl Entity for YearsExpectedCitations {
+    type T = [f32; 77];
+    const N: usize = 19558;
+    const NAME: &str = "years-expected-citations";
+}
+
+impl MappableEntity for YearsExpectedCitations {
+    type KeyType = usize;
+}
+
+impl NamespacedEntity for YearsExpectedCitations {
+    const NS: &str = "derive_links2";
+}
+
+impl MarkedAttribute<crate::common::ExpectedTableMarker>
+    for crate::steps::a1_entity_mapping::Years
+{
+    type AttributeEntity = YearsExpectedCitations;
+}
+
+impl Entity for SubfieldsCitingShare {
+    type T = f32;
+    const N: usize = 253;
+    const NAME: &str = "subfields-citing-share";
+}
+
+impl MappableEntity for SubfieldsCitingShare {
+    type KeyType = usize;
+}
+
+impl NamespacedEntity for SubfieldsCitingShare {
+    const NS: &str = "derive_links2";
+}
+
+impl MarkedAttribute<crate::common::CitingShareMarker>
+    for crate::gen::a1_entity_mapping::Subfields
+{
+    type AttributeEntity = SubfieldsCitingShare;
+}
+
+impl Entity for WorksCreditEarners {
+    type T = crate::steps::derive_links2::WorkCreditEarners;
+    const N: usize = 98330459;
+    const NAME: &str = "works-credit-earners";
+}
+
+impl MappableEntity for WorksCreditEarners {
+    type KeyType = usize;
+}
+
+impl NamespacedEntity for WorksCreditEarners {
+    const NS: &str = "derive_links2";
+}
+
+impl MarkedAttribute<crate::common::CreditEarnersMarker> for crate::gen::a1_entity_mapping::Works {
+    type AttributeEntity = WorksCreditEarners;
+}
 
 impl Entity for CountryWorks {
     type T = Box<[u32]>;
@@ -261,44 +367,6 @@ impl MarkedAttribute<crate::common::RefSubfieldsArrayMarker>
     for crate::gen::a1_entity_mapping::Sources
 {
     type AttributeEntity = SourcesRefSubfields;
-}
-
-impl Entity for SourcesPapersYearly {
-    type T = [u32; 11];
-    const N: usize = 46572;
-    const NAME: &str = "sources-papers-yearly";
-}
-
-impl MappableEntity for SourcesPapersYearly {
-    type KeyType = usize;
-}
-
-impl NamespacedEntity for SourcesPapersYearly {
-    const NS: &str = "derive_links2";
-}
-
-impl MarkedAttribute<crate::common::YearlyPapersMarker> for crate::gen::a1_entity_mapping::Sources {
-    type AttributeEntity = SourcesPapersYearly;
-}
-
-impl Entity for SourcesCitationsYearly {
-    type T = [u32; 11];
-    const N: usize = 46572;
-    const NAME: &str = "sources-citations-yearly";
-}
-
-impl MappableEntity for SourcesCitationsYearly {
-    type KeyType = usize;
-}
-
-impl NamespacedEntity for SourcesCitationsYearly {
-    const NS: &str = "derive_links2";
-}
-
-impl MarkedAttribute<crate::common::YearlyCitationsMarker>
-    for crate::gen::a1_entity_mapping::Sources
-{
-    type AttributeEntity = SourcesCitationsYearly;
 }
 
 impl Entity for SourcesTopPaperSubfields {
@@ -451,6 +519,100 @@ impl MarkedAttribute<crate::common::InstRelMarker> for crate::gen::a1_entity_map
     type AttributeEntity = SourcesRelInsts;
 }
 
+impl Entity for SourcesPapersYearly {
+    type T = [u32; 11];
+    const N: usize = 46572;
+    const NAME: &str = "sources-papers-yearly";
+}
+
+impl MappableEntity for SourcesPapersYearly {
+    type KeyType = usize;
+}
+
+impl NamespacedEntity for SourcesPapersYearly {
+    const NS: &str = "derive_links2";
+}
+
+impl MarkedAttribute<crate::common::YearlyPapersMarker> for crate::gen::a1_entity_mapping::Sources {
+    type AttributeEntity = SourcesPapersYearly;
+}
+
+impl Entity for SourcesCitationsYearly {
+    type T = [u32; 11];
+    const N: usize = 46572;
+    const NAME: &str = "sources-citations-yearly";
+}
+
+impl MappableEntity for SourcesCitationsYearly {
+    type KeyType = usize;
+}
+
+impl NamespacedEntity for SourcesCitationsYearly {
+    const NS: &str = "derive_links2";
+}
+
+impl MarkedAttribute<crate::common::YearlyCitationsMarker>
+    for crate::gen::a1_entity_mapping::Sources
+{
+    type AttributeEntity = SourcesCitationsYearly;
+}
+
+impl Entity for SourcesExpectedEra {
+    type T = [f32; 11];
+    const N: usize = 46572;
+    const NAME: &str = "sources-expected-era";
+}
+
+impl MappableEntity for SourcesExpectedEra {
+    type KeyType = usize;
+}
+
+impl NamespacedEntity for SourcesExpectedEra {
+    const NS: &str = "derive_links2";
+}
+
+impl MarkedAttribute<crate::common::ExpectedEraMarker> for crate::gen::a1_entity_mapping::Sources {
+    type AttributeEntity = SourcesExpectedEra;
+}
+
+impl Entity for SourcesExpectedTotal {
+    type T = f32;
+    const N: usize = 46572;
+    const NAME: &str = "sources-expected-total";
+}
+
+impl MappableEntity for SourcesExpectedTotal {
+    type KeyType = usize;
+}
+
+impl NamespacedEntity for SourcesExpectedTotal {
+    const NS: &str = "derive_links2";
+}
+
+impl MarkedAttribute<crate::common::ExpectedTotalMarker>
+    for crate::gen::a1_entity_mapping::Sources
+{
+    type AttributeEntity = SourcesExpectedTotal;
+}
+
+impl Entity for SourcesTimeline {
+    type T = crate::timeline::TimelineRec;
+    const N: usize = 46572;
+    const NAME: &str = "sources-timeline";
+}
+
+impl MappableEntity for SourcesTimeline {
+    type KeyType = usize;
+}
+
+impl NamespacedEntity for SourcesTimeline {
+    const NS: &str = "derive_links2";
+}
+
+impl MarkedAttribute<crate::common::TimelineMarker> for crate::gen::a1_entity_mapping::Sources {
+    type AttributeEntity = SourcesTimeline;
+}
+
 impl Entity for SourceStats {
     type T = (u32, u8);
     const N: usize = 46572;
@@ -539,46 +701,6 @@ impl MarkedAttribute<crate::common::RefSubfieldsArrayMarker>
     for crate::gen::a1_entity_mapping::Countries
 {
     type AttributeEntity = CountriesRefSubfields;
-}
-
-impl Entity for CountriesPapersYearly {
-    type T = [u32; 11];
-    const N: usize = 234;
-    const NAME: &str = "countries-papers-yearly";
-}
-
-impl MappableEntity for CountriesPapersYearly {
-    type KeyType = usize;
-}
-
-impl NamespacedEntity for CountriesPapersYearly {
-    const NS: &str = "derive_links2";
-}
-
-impl MarkedAttribute<crate::common::YearlyPapersMarker>
-    for crate::gen::a1_entity_mapping::Countries
-{
-    type AttributeEntity = CountriesPapersYearly;
-}
-
-impl Entity for CountriesCitationsYearly {
-    type T = [u32; 11];
-    const N: usize = 234;
-    const NAME: &str = "countries-citations-yearly";
-}
-
-impl MappableEntity for CountriesCitationsYearly {
-    type KeyType = usize;
-}
-
-impl NamespacedEntity for CountriesCitationsYearly {
-    const NS: &str = "derive_links2";
-}
-
-impl MarkedAttribute<crate::common::YearlyCitationsMarker>
-    for crate::gen::a1_entity_mapping::Countries
-{
-    type AttributeEntity = CountriesCitationsYearly;
 }
 
 impl Entity for CountriesTopPaperSubfields {
@@ -737,6 +859,144 @@ impl MarkedAttribute<crate::common::InstRelMarker> for crate::gen::a1_entity_map
     type AttributeEntity = CountriesRelInsts;
 }
 
+impl Entity for CountriesPapersYearly {
+    type T = [u32; 11];
+    const N: usize = 234;
+    const NAME: &str = "countries-papers-yearly";
+}
+
+impl MappableEntity for CountriesPapersYearly {
+    type KeyType = usize;
+}
+
+impl NamespacedEntity for CountriesPapersYearly {
+    const NS: &str = "derive_links2";
+}
+
+impl MarkedAttribute<crate::common::YearlyPapersMarker>
+    for crate::gen::a1_entity_mapping::Countries
+{
+    type AttributeEntity = CountriesPapersYearly;
+}
+
+impl Entity for CountriesCitationsYearly {
+    type T = [u32; 11];
+    const N: usize = 234;
+    const NAME: &str = "countries-citations-yearly";
+}
+
+impl MappableEntity for CountriesCitationsYearly {
+    type KeyType = usize;
+}
+
+impl NamespacedEntity for CountriesCitationsYearly {
+    const NS: &str = "derive_links2";
+}
+
+impl MarkedAttribute<crate::common::YearlyCitationsMarker>
+    for crate::gen::a1_entity_mapping::Countries
+{
+    type AttributeEntity = CountriesCitationsYearly;
+}
+
+impl Entity for CountriesExpectedEra {
+    type T = [f32; 11];
+    const N: usize = 234;
+    const NAME: &str = "countries-expected-era";
+}
+
+impl MappableEntity for CountriesExpectedEra {
+    type KeyType = usize;
+}
+
+impl NamespacedEntity for CountriesExpectedEra {
+    const NS: &str = "derive_links2";
+}
+
+impl MarkedAttribute<crate::common::ExpectedEraMarker>
+    for crate::gen::a1_entity_mapping::Countries
+{
+    type AttributeEntity = CountriesExpectedEra;
+}
+
+impl Entity for CountriesExpectedTotal {
+    type T = f32;
+    const N: usize = 234;
+    const NAME: &str = "countries-expected-total";
+}
+
+impl MappableEntity for CountriesExpectedTotal {
+    type KeyType = usize;
+}
+
+impl NamespacedEntity for CountriesExpectedTotal {
+    const NS: &str = "derive_links2";
+}
+
+impl MarkedAttribute<crate::common::ExpectedTotalMarker>
+    for crate::gen::a1_entity_mapping::Countries
+{
+    type AttributeEntity = CountriesExpectedTotal;
+}
+
+impl Entity for CountriesSharedCreditImpactEra {
+    type T = crate::steps::derive_links2::SharedCreditImpactEra;
+    const N: usize = 234;
+    const NAME: &str = "countries-shared-credit-impact-era";
+}
+
+impl MappableEntity for CountriesSharedCreditImpactEra {
+    type KeyType = usize;
+}
+
+impl NamespacedEntity for CountriesSharedCreditImpactEra {
+    const NS: &str = "derive_links2";
+}
+
+impl MarkedAttribute<crate::common::SharedCreditImpactEraMarker>
+    for crate::gen::a1_entity_mapping::Countries
+{
+    type AttributeEntity = CountriesSharedCreditImpactEra;
+}
+
+impl Entity for CountriesSharedCreditImpactTotal {
+    type T = crate::steps::derive_links2::SharedCreditImpactTotal;
+    const N: usize = 234;
+    const NAME: &str = "countries-shared-credit-impact-total";
+}
+
+impl MappableEntity for CountriesSharedCreditImpactTotal {
+    type KeyType = usize;
+}
+
+impl NamespacedEntity for CountriesSharedCreditImpactTotal {
+    const NS: &str = "derive_links2";
+}
+
+impl MarkedAttribute<crate::common::SharedCreditImpactTotalMarker>
+    for crate::gen::a1_entity_mapping::Countries
+{
+    type AttributeEntity = CountriesSharedCreditImpactTotal;
+}
+
+impl Entity for CountriesTimeline {
+    type T = crate::timeline::TimelineRec;
+    const N: usize = 234;
+    const NAME: &str = "countries-timeline";
+}
+
+impl MappableEntity for CountriesTimeline {
+    type KeyType = usize;
+}
+
+impl NamespacedEntity for CountriesTimeline {
+    const NS: &str = "derive_links2";
+}
+
+impl MarkedAttribute<crate::common::TimelineMarker> for crate::gen::a1_entity_mapping::Countries {
+    type AttributeEntity = CountriesTimeline;
+}
+
 impl Entity for SubfieldsCiteCount {
     type T = u32;
     const N: usize = 254;
@@ -793,46 +1053,6 @@ impl MarkedAttribute<crate::common::RefSubfieldsArrayMarker>
     for crate::gen::a1_entity_mapping::Subfields
 {
     type AttributeEntity = SubfieldsRefSubfields;
-}
-
-impl Entity for SubfieldsPapersYearly {
-    type T = [u32; 11];
-    const N: usize = 254;
-    const NAME: &str = "subfields-papers-yearly";
-}
-
-impl MappableEntity for SubfieldsPapersYearly {
-    type KeyType = usize;
-}
-
-impl NamespacedEntity for SubfieldsPapersYearly {
-    const NS: &str = "derive_links2";
-}
-
-impl MarkedAttribute<crate::common::YearlyPapersMarker>
-    for crate::gen::a1_entity_mapping::Subfields
-{
-    type AttributeEntity = SubfieldsPapersYearly;
-}
-
-impl Entity for SubfieldsCitationsYearly {
-    type T = [u32; 11];
-    const N: usize = 254;
-    const NAME: &str = "subfields-citations-yearly";
-}
-
-impl MappableEntity for SubfieldsCitationsYearly {
-    type KeyType = usize;
-}
-
-impl NamespacedEntity for SubfieldsCitationsYearly {
-    const NS: &str = "derive_links2";
-}
-
-impl MarkedAttribute<crate::common::YearlyCitationsMarker>
-    for crate::gen::a1_entity_mapping::Subfields
-{
-    type AttributeEntity = SubfieldsCitationsYearly;
 }
 
 impl Entity for SubfieldsTopPaperSubfields {
@@ -991,6 +1211,86 @@ impl MarkedAttribute<crate::common::InstRelMarker> for crate::gen::a1_entity_map
     type AttributeEntity = SubfieldsRelInsts;
 }
 
+impl Entity for SubfieldsPapersYearly {
+    type T = [u32; 11];
+    const N: usize = 254;
+    const NAME: &str = "subfields-papers-yearly";
+}
+
+impl MappableEntity for SubfieldsPapersYearly {
+    type KeyType = usize;
+}
+
+impl NamespacedEntity for SubfieldsPapersYearly {
+    const NS: &str = "derive_links2";
+}
+
+impl MarkedAttribute<crate::common::YearlyPapersMarker>
+    for crate::gen::a1_entity_mapping::Subfields
+{
+    type AttributeEntity = SubfieldsPapersYearly;
+}
+
+impl Entity for SubfieldsCitationsYearly {
+    type T = [u32; 11];
+    const N: usize = 254;
+    const NAME: &str = "subfields-citations-yearly";
+}
+
+impl MappableEntity for SubfieldsCitationsYearly {
+    type KeyType = usize;
+}
+
+impl NamespacedEntity for SubfieldsCitationsYearly {
+    const NS: &str = "derive_links2";
+}
+
+impl MarkedAttribute<crate::common::YearlyCitationsMarker>
+    for crate::gen::a1_entity_mapping::Subfields
+{
+    type AttributeEntity = SubfieldsCitationsYearly;
+}
+
+impl Entity for SubfieldsExpectedEra {
+    type T = [f32; 11];
+    const N: usize = 254;
+    const NAME: &str = "subfields-expected-era";
+}
+
+impl MappableEntity for SubfieldsExpectedEra {
+    type KeyType = usize;
+}
+
+impl NamespacedEntity for SubfieldsExpectedEra {
+    const NS: &str = "derive_links2";
+}
+
+impl MarkedAttribute<crate::common::ExpectedEraMarker>
+    for crate::gen::a1_entity_mapping::Subfields
+{
+    type AttributeEntity = SubfieldsExpectedEra;
+}
+
+impl Entity for SubfieldsExpectedTotal {
+    type T = f32;
+    const N: usize = 254;
+    const NAME: &str = "subfields-expected-total";
+}
+
+impl MappableEntity for SubfieldsExpectedTotal {
+    type KeyType = usize;
+}
+
+impl NamespacedEntity for SubfieldsExpectedTotal {
+    const NS: &str = "derive_links2";
+}
+
+impl MarkedAttribute<crate::common::ExpectedTotalMarker>
+    for crate::gen::a1_entity_mapping::Subfields
+{
+    type AttributeEntity = SubfieldsExpectedTotal;
+}
+
 impl Entity for TopicsCiteCount {
     type T = u32;
     const N: usize = 4518;
@@ -1047,44 +1347,6 @@ impl MarkedAttribute<crate::common::RefSubfieldsArrayMarker>
     for crate::gen::a1_entity_mapping::Topics
 {
     type AttributeEntity = TopicsRefSubfields;
-}
-
-impl Entity for TopicsPapersYearly {
-    type T = [u32; 11];
-    const N: usize = 4518;
-    const NAME: &str = "topics-papers-yearly";
-}
-
-impl MappableEntity for TopicsPapersYearly {
-    type KeyType = usize;
-}
-
-impl NamespacedEntity for TopicsPapersYearly {
-    const NS: &str = "derive_links2";
-}
-
-impl MarkedAttribute<crate::common::YearlyPapersMarker> for crate::gen::a1_entity_mapping::Topics {
-    type AttributeEntity = TopicsPapersYearly;
-}
-
-impl Entity for TopicsCitationsYearly {
-    type T = [u32; 11];
-    const N: usize = 4518;
-    const NAME: &str = "topics-citations-yearly";
-}
-
-impl MappableEntity for TopicsCitationsYearly {
-    type KeyType = usize;
-}
-
-impl NamespacedEntity for TopicsCitationsYearly {
-    const NS: &str = "derive_links2";
-}
-
-impl MarkedAttribute<crate::common::YearlyCitationsMarker>
-    for crate::gen::a1_entity_mapping::Topics
-{
-    type AttributeEntity = TopicsCitationsYearly;
 }
 
 impl Entity for TopicsTopPaperSubfields {
@@ -1237,6 +1499,80 @@ impl MarkedAttribute<crate::common::InstRelMarker> for crate::gen::a1_entity_map
     type AttributeEntity = TopicsRelInsts;
 }
 
+impl Entity for TopicsPapersYearly {
+    type T = [u32; 11];
+    const N: usize = 4518;
+    const NAME: &str = "topics-papers-yearly";
+}
+
+impl MappableEntity for TopicsPapersYearly {
+    type KeyType = usize;
+}
+
+impl NamespacedEntity for TopicsPapersYearly {
+    const NS: &str = "derive_links2";
+}
+
+impl MarkedAttribute<crate::common::YearlyPapersMarker> for crate::gen::a1_entity_mapping::Topics {
+    type AttributeEntity = TopicsPapersYearly;
+}
+
+impl Entity for TopicsCitationsYearly {
+    type T = [u32; 11];
+    const N: usize = 4518;
+    const NAME: &str = "topics-citations-yearly";
+}
+
+impl MappableEntity for TopicsCitationsYearly {
+    type KeyType = usize;
+}
+
+impl NamespacedEntity for TopicsCitationsYearly {
+    const NS: &str = "derive_links2";
+}
+
+impl MarkedAttribute<crate::common::YearlyCitationsMarker>
+    for crate::gen::a1_entity_mapping::Topics
+{
+    type AttributeEntity = TopicsCitationsYearly;
+}
+
+impl Entity for TopicsExpectedEra {
+    type T = [f32; 11];
+    const N: usize = 4518;
+    const NAME: &str = "topics-expected-era";
+}
+
+impl MappableEntity for TopicsExpectedEra {
+    type KeyType = usize;
+}
+
+impl NamespacedEntity for TopicsExpectedEra {
+    const NS: &str = "derive_links2";
+}
+
+impl MarkedAttribute<crate::common::ExpectedEraMarker> for crate::gen::a1_entity_mapping::Topics {
+    type AttributeEntity = TopicsExpectedEra;
+}
+
+impl Entity for TopicsExpectedTotal {
+    type T = f32;
+    const N: usize = 4518;
+    const NAME: &str = "topics-expected-total";
+}
+
+impl MappableEntity for TopicsExpectedTotal {
+    type KeyType = usize;
+}
+
+impl NamespacedEntity for TopicsExpectedTotal {
+    const NS: &str = "derive_links2";
+}
+
+impl MarkedAttribute<crate::common::ExpectedTotalMarker> for crate::gen::a1_entity_mapping::Topics {
+    type AttributeEntity = TopicsExpectedTotal;
+}
+
 impl Entity for InstitutionsCiteCount {
     type T = u32;
     const N: usize = 31615;
@@ -1295,46 +1631,6 @@ impl MarkedAttribute<crate::common::RefSubfieldsArrayMarker>
     for crate::gen::a1_entity_mapping::Institutions
 {
     type AttributeEntity = InstitutionsRefSubfields;
-}
-
-impl Entity for InstitutionsPapersYearly {
-    type T = [u32; 11];
-    const N: usize = 31615;
-    const NAME: &str = "institutions-papers-yearly";
-}
-
-impl MappableEntity for InstitutionsPapersYearly {
-    type KeyType = usize;
-}
-
-impl NamespacedEntity for InstitutionsPapersYearly {
-    const NS: &str = "derive_links2";
-}
-
-impl MarkedAttribute<crate::common::YearlyPapersMarker>
-    for crate::gen::a1_entity_mapping::Institutions
-{
-    type AttributeEntity = InstitutionsPapersYearly;
-}
-
-impl Entity for InstitutionsCitationsYearly {
-    type T = [u32; 11];
-    const N: usize = 31615;
-    const NAME: &str = "institutions-citations-yearly";
-}
-
-impl MappableEntity for InstitutionsCitationsYearly {
-    type KeyType = usize;
-}
-
-impl NamespacedEntity for InstitutionsCitationsYearly {
-    const NS: &str = "derive_links2";
-}
-
-impl MarkedAttribute<crate::common::YearlyCitationsMarker>
-    for crate::gen::a1_entity_mapping::Institutions
-{
-    type AttributeEntity = InstitutionsCitationsYearly;
 }
 
 impl Entity for InstitutionsTopPaperSubfields {
@@ -1495,6 +1791,146 @@ impl MarkedAttribute<crate::common::InstRelMarker> for crate::gen::a1_entity_map
     type AttributeEntity = InstitutionsRelInsts;
 }
 
+impl Entity for InstitutionsPapersYearly {
+    type T = [u32; 11];
+    const N: usize = 31615;
+    const NAME: &str = "institutions-papers-yearly";
+}
+
+impl MappableEntity for InstitutionsPapersYearly {
+    type KeyType = usize;
+}
+
+impl NamespacedEntity for InstitutionsPapersYearly {
+    const NS: &str = "derive_links2";
+}
+
+impl MarkedAttribute<crate::common::YearlyPapersMarker>
+    for crate::gen::a1_entity_mapping::Institutions
+{
+    type AttributeEntity = InstitutionsPapersYearly;
+}
+
+impl Entity for InstitutionsCitationsYearly {
+    type T = [u32; 11];
+    const N: usize = 31615;
+    const NAME: &str = "institutions-citations-yearly";
+}
+
+impl MappableEntity for InstitutionsCitationsYearly {
+    type KeyType = usize;
+}
+
+impl NamespacedEntity for InstitutionsCitationsYearly {
+    const NS: &str = "derive_links2";
+}
+
+impl MarkedAttribute<crate::common::YearlyCitationsMarker>
+    for crate::gen::a1_entity_mapping::Institutions
+{
+    type AttributeEntity = InstitutionsCitationsYearly;
+}
+
+impl Entity for InstitutionsExpectedEra {
+    type T = [f32; 11];
+    const N: usize = 31615;
+    const NAME: &str = "institutions-expected-era";
+}
+
+impl MappableEntity for InstitutionsExpectedEra {
+    type KeyType = usize;
+}
+
+impl NamespacedEntity for InstitutionsExpectedEra {
+    const NS: &str = "derive_links2";
+}
+
+impl MarkedAttribute<crate::common::ExpectedEraMarker>
+    for crate::gen::a1_entity_mapping::Institutions
+{
+    type AttributeEntity = InstitutionsExpectedEra;
+}
+
+impl Entity for InstitutionsExpectedTotal {
+    type T = f32;
+    const N: usize = 31615;
+    const NAME: &str = "institutions-expected-total";
+}
+
+impl MappableEntity for InstitutionsExpectedTotal {
+    type KeyType = usize;
+}
+
+impl NamespacedEntity for InstitutionsExpectedTotal {
+    const NS: &str = "derive_links2";
+}
+
+impl MarkedAttribute<crate::common::ExpectedTotalMarker>
+    for crate::gen::a1_entity_mapping::Institutions
+{
+    type AttributeEntity = InstitutionsExpectedTotal;
+}
+
+impl Entity for InstitutionsSharedCreditImpactEra {
+    type T = crate::steps::derive_links2::SharedCreditImpactEra;
+    const N: usize = 31615;
+    const NAME: &str = "institutions-shared-credit-impact-era";
+}
+
+impl MappableEntity for InstitutionsSharedCreditImpactEra {
+    type KeyType = usize;
+}
+
+impl NamespacedEntity for InstitutionsSharedCreditImpactEra {
+    const NS: &str = "derive_links2";
+}
+
+impl MarkedAttribute<crate::common::SharedCreditImpactEraMarker>
+    for crate::gen::a1_entity_mapping::Institutions
+{
+    type AttributeEntity = InstitutionsSharedCreditImpactEra;
+}
+
+impl Entity for InstitutionsSharedCreditImpactTotal {
+    type T = crate::steps::derive_links2::SharedCreditImpactTotal;
+    const N: usize = 31615;
+    const NAME: &str = "institutions-shared-credit-impact-total";
+}
+
+impl MappableEntity for InstitutionsSharedCreditImpactTotal {
+    type KeyType = usize;
+}
+
+impl NamespacedEntity for InstitutionsSharedCreditImpactTotal {
+    const NS: &str = "derive_links2";
+}
+
+impl MarkedAttribute<crate::common::SharedCreditImpactTotalMarker>
+    for crate::gen::a1_entity_mapping::Institutions
+{
+    type AttributeEntity = InstitutionsSharedCreditImpactTotal;
+}
+
+impl Entity for InstitutionsTimeline {
+    type T = crate::timeline::TimelineRec;
+    const N: usize = 31615;
+    const NAME: &str = "institutions-timeline";
+}
+
+impl MappableEntity for InstitutionsTimeline {
+    type KeyType = usize;
+}
+
+impl NamespacedEntity for InstitutionsTimeline {
+    const NS: &str = "derive_links2";
+}
+
+impl MarkedAttribute<crate::common::TimelineMarker>
+    for crate::gen::a1_entity_mapping::Institutions
+{
+    type AttributeEntity = InstitutionsTimeline;
+}
+
 impl Entity for AuthorsCiteCount {
     type T = u32;
     const N: usize = 4196299;
@@ -1551,44 +1987,6 @@ impl MarkedAttribute<crate::common::RefSubfieldsArrayMarker>
     for crate::gen::a1_entity_mapping::Authors
 {
     type AttributeEntity = AuthorsRefSubfields;
-}
-
-impl Entity for AuthorsPapersYearly {
-    type T = [u32; 11];
-    const N: usize = 4196299;
-    const NAME: &str = "authors-papers-yearly";
-}
-
-impl MappableEntity for AuthorsPapersYearly {
-    type KeyType = usize;
-}
-
-impl NamespacedEntity for AuthorsPapersYearly {
-    const NS: &str = "derive_links2";
-}
-
-impl MarkedAttribute<crate::common::YearlyPapersMarker> for crate::gen::a1_entity_mapping::Authors {
-    type AttributeEntity = AuthorsPapersYearly;
-}
-
-impl Entity for AuthorsCitationsYearly {
-    type T = [u32; 11];
-    const N: usize = 4196299;
-    const NAME: &str = "authors-citations-yearly";
-}
-
-impl MappableEntity for AuthorsCitationsYearly {
-    type KeyType = usize;
-}
-
-impl NamespacedEntity for AuthorsCitationsYearly {
-    const NS: &str = "derive_links2";
-}
-
-impl MarkedAttribute<crate::common::YearlyCitationsMarker>
-    for crate::gen::a1_entity_mapping::Authors
-{
-    type AttributeEntity = AuthorsCitationsYearly;
 }
 
 impl Entity for AuthorsTopPaperSubfields {
@@ -1739,6 +2137,122 @@ impl NamespacedEntity for AuthorsRelInsts {
 
 impl MarkedAttribute<crate::common::InstRelMarker> for crate::gen::a1_entity_mapping::Authors {
     type AttributeEntity = AuthorsRelInsts;
+}
+
+impl Entity for AuthorsPapersYearly {
+    type T = [u32; 11];
+    const N: usize = 4196299;
+    const NAME: &str = "authors-papers-yearly";
+}
+
+impl MappableEntity for AuthorsPapersYearly {
+    type KeyType = usize;
+}
+
+impl NamespacedEntity for AuthorsPapersYearly {
+    const NS: &str = "derive_links2";
+}
+
+impl MarkedAttribute<crate::common::YearlyPapersMarker> for crate::gen::a1_entity_mapping::Authors {
+    type AttributeEntity = AuthorsPapersYearly;
+}
+
+impl Entity for AuthorsCitationsYearly {
+    type T = [u32; 11];
+    const N: usize = 4196299;
+    const NAME: &str = "authors-citations-yearly";
+}
+
+impl MappableEntity for AuthorsCitationsYearly {
+    type KeyType = usize;
+}
+
+impl NamespacedEntity for AuthorsCitationsYearly {
+    const NS: &str = "derive_links2";
+}
+
+impl MarkedAttribute<crate::common::YearlyCitationsMarker>
+    for crate::gen::a1_entity_mapping::Authors
+{
+    type AttributeEntity = AuthorsCitationsYearly;
+}
+
+impl Entity for AuthorsExpectedEra {
+    type T = [f32; 11];
+    const N: usize = 4196299;
+    const NAME: &str = "authors-expected-era";
+}
+
+impl MappableEntity for AuthorsExpectedEra {
+    type KeyType = usize;
+}
+
+impl NamespacedEntity for AuthorsExpectedEra {
+    const NS: &str = "derive_links2";
+}
+
+impl MarkedAttribute<crate::common::ExpectedEraMarker> for crate::gen::a1_entity_mapping::Authors {
+    type AttributeEntity = AuthorsExpectedEra;
+}
+
+impl Entity for AuthorsExpectedTotal {
+    type T = f32;
+    const N: usize = 4196299;
+    const NAME: &str = "authors-expected-total";
+}
+
+impl MappableEntity for AuthorsExpectedTotal {
+    type KeyType = usize;
+}
+
+impl NamespacedEntity for AuthorsExpectedTotal {
+    const NS: &str = "derive_links2";
+}
+
+impl MarkedAttribute<crate::common::ExpectedTotalMarker>
+    for crate::gen::a1_entity_mapping::Authors
+{
+    type AttributeEntity = AuthorsExpectedTotal;
+}
+
+impl Entity for AuthorsSharedCreditImpactEra {
+    type T = crate::steps::derive_links2::SharedCreditImpactEra;
+    const N: usize = 4196299;
+    const NAME: &str = "authors-shared-credit-impact-era";
+}
+
+impl MappableEntity for AuthorsSharedCreditImpactEra {
+    type KeyType = usize;
+}
+
+impl NamespacedEntity for AuthorsSharedCreditImpactEra {
+    const NS: &str = "derive_links2";
+}
+
+impl MarkedAttribute<crate::common::SharedCreditImpactEraMarker>
+    for crate::gen::a1_entity_mapping::Authors
+{
+    type AttributeEntity = AuthorsSharedCreditImpactEra;
+}
+
+impl Entity for AuthorsSharedCreditImpactTotal {
+    type T = crate::steps::derive_links2::SharedCreditImpactTotal;
+    const N: usize = 4196299;
+    const NAME: &str = "authors-shared-credit-impact-total";
+}
+
+impl MappableEntity for AuthorsSharedCreditImpactTotal {
+    type KeyType = usize;
+}
+
+impl NamespacedEntity for AuthorsSharedCreditImpactTotal {
+    const NS: &str = "derive_links2";
+}
+
+impl MarkedAttribute<crate::common::SharedCreditImpactTotalMarker>
+    for crate::gen::a1_entity_mapping::Authors
+{
+    type AttributeEntity = AuthorsSharedCreditImpactTotal;
 }
 
 impl Entity for SourcePairsByPath {
