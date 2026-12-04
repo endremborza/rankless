@@ -122,27 +122,12 @@ export function yearRanks(
 	return out;
 }
 
-// An SVG path through rank positions, each step an S-curve level at both ends; broken where a rank
-// is missing, a lone point a zero-length stroke as in `linePath`.
+// An SVG path through rank positions, each step an S-curve level at both ends (`brokenPath`).
 export function bumpPath(points: ([number, number] | null)[]): string {
-	let d = '';
-	let prev: [number, number] | null = null;
-	let run = 0;
-	for (const p of [...points, null]) {
-		if (p == null) {
-			if (run === 1) d += 'h0';
-			run = 0;
-		} else if (prev == null || run === 0) {
-			d += `M${p[0].toFixed(1)},${p[1].toFixed(1)}`;
-			run = 1;
-		} else {
-			const mid = ((prev[0] + p[0]) / 2).toFixed(1);
-			d += `C${mid},${prev[1].toFixed(1)} ${mid},${p[1].toFixed(1)} ${p[0].toFixed(1)},${p[1].toFixed(1)}`;
-			run++;
-		}
-		prev = p;
-	}
-	return d;
+	return brokenPath(points, (a, b) => {
+		const mid = ((a[0] + b[0]) / 2).toFixed(1);
+		return `C${mid},${a[1].toFixed(1)} ${mid},${b[1].toFixed(1)} ${xy(b)}`;
+	});
 }
 
 // A series' ranks by year, 1 the highest: among every entity of its kind (or of its country) where it
@@ -284,21 +269,36 @@ export function lineKey(l: TimelineLine): string {
 	return `${l.rootType}/${l.semanticId}`;
 }
 
-// An SVG path through the points, broken where a value is missing; a point alone between breaks gets
-// a zero-length stroke, which a round line cap paints as a dot.
+// An SVG path straight through the points (`brokenPath`).
 export function linePath(points: ([number, number] | null)[]): string {
+	return brokenPath(points, (_, b) => `L${xy(b)}`);
+}
+
+// An SVG path through the points, each step from the one before drawn by `step`, broken where a
+// point is missing; a point alone between breaks gets a zero-length stroke, which a round line cap
+// paints as a dot.
+function brokenPath(
+	points: ([number, number] | null)[],
+	step: (a: [number, number], b: [number, number]) => string
+): string {
 	let d = '';
+	let prev: [number, number] | null = null;
 	let run = 0;
 	for (const p of [...points, null]) {
 		if (p == null) {
 			if (run === 1) d += 'h0';
 			run = 0;
 		} else {
-			d += `${run > 0 ? 'L' : 'M'}${p[0].toFixed(1)},${p[1].toFixed(1)}`;
+			d += run === 0 ? `M${xy(p)}` : step(prev!, p);
 			run++;
 		}
+		prev = p;
 	}
 	return d;
+}
+
+function xy([x, y]: [number, number]): string {
+	return `${x.toFixed(1)},${y.toFixed(1)}`;
 }
 
 // Label heights moved apart by at least `gap`, kept between `top` and `bottom`, each as near its
