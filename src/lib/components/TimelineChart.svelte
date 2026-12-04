@@ -74,6 +74,8 @@
 		metric.rankScope === 'country'
 			? `${prettifyRoot(rootType)} in ${timeline.country}`
 			: prettifyRoot(rootType);
+	// A rank view's plot width before it is drawn: the real one follows from the years it opens on,
+	// which follow from this.
 	$: rankPlotW = width * (1 - LABEL_SHARE);
 	$: maxSpan = view === 'ranks' ? rankYears(rankPlotW) - 1 : n - 1;
 	$: ranks = view === 'ranks' ? seriesRanks(metric) : null;

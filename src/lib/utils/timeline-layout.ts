@@ -1,6 +1,7 @@
 import type { TimelineLine } from '$lib/wire/rankless_server/responses';
 import { FONT_SIZE_PX } from '$lib/constants';
-import { CHAR_W } from '$lib/utils/cards';
+import { CHAR_W, gutterWidth } from '$lib/utils/cards';
+import { plotX } from '$lib/utils/timeline-chart';
 import { spacedYearStep } from '$lib/utils/year-ticks';
 
 // The measures a timeline's plots share: text size, the monospace glyph advance label widths are
@@ -53,12 +54,43 @@ export function yearAxis(
 	return { step, years: years.filter((i) => (startYear + i) % step === 0) };
 }
 
+// Where a plot of the year indices `from` to `hi` sits across `width`: past a gutter for the axis
+// labels `gutter`, short of the room beside it for names of `chars` characters, or of a gap where a
+// legend under it names its lines (`compact`). `nameW` is the room the names themselves get, `x`
+// where a year index sits.
+export type PlotLayout = {
+	from: number;
+	hi: number;
+	left: number;
+	plotW: number;
+	nameW: number;
+	x: (i: number) => number;
+};
+
+export function plotLayout(
+	width: number,
+	gutter: string[],
+	chars: number,
+	compact: boolean,
+	from: number,
+	hi: number
+): PlotLayout {
+	const left = gutterWidth(gutter, TEXT_PX, GAP_PX);
+	const room = nameRoom(width, chars);
+	const plotW = Math.max(0, width - left - (compact ? GAP_PX : room.room));
+	return { from, hi, left, plotW, nameW: room.nameW, x: plotX(left, plotW, from, hi) };
+}
+
 // The room beside a plot for names of `chars` characters, at most `LABEL_SHARE` of `width`, and
 // what of it the names themselves get.
-export function nameRoom(width: number, chars: number): { room: number; names: number } {
+function nameRoom(width: number, chars: number): { room: number; nameW: number } {
 	const room = Math.min(width * LABEL_SHARE, NAME_LEAD_PX + chars * CHAR_PX);
-	return { room, names: room - NAME_LEAD_PX };
+	return { room, nameW: room - NAME_LEAD_PX };
 }
+
+// A gridline across a plot: its height, its label in the gutter, and whether it marks the axis's
+// reference value.
+export type Gridline = { y: number; label: string; ref?: boolean };
 
 // A line's name beside the plot: its place `k` in the series, the text, the height of its last
 // value, and how it is drawn.
