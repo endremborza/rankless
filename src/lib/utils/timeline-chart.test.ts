@@ -1,5 +1,24 @@
 import { describe, it, expect } from 'vitest';
-import { axisLabel, brushMode, fitAxis, linePath, spreadLabels } from './timeline-chart';
+import {
+	axisLabel,
+	brushMode,
+	bumpPath,
+	firstWithValue,
+	fitAxis,
+	hoverYear,
+	inView,
+	linePath,
+	rankHeights,
+	rankTicks,
+	rankWindow,
+	rankYears,
+	seriesRanks,
+	spreadLabels,
+	yearRanks,
+	zoomedYears,
+	MIN_ZOOM_YEARS
+} from './timeline-chart';
+import type { TimelineLine, TimelineSeries } from '$lib/wire/rankless_server/responses';
 
 describe('fitAxis', () => {
 	it('fits a multiple axis to the values shown, gridlines on round multiples inside it', () => {
@@ -82,5 +101,165 @@ describe('spreadLabels', () => {
 		expect(ys[2]).toBe(90);
 		const edge = spreadLabels([99, 100], 0, 100, 10);
 		expect(Math.max(...edge)).toBeLessThanOrEqual(100);
+	});
+});
+
+describe('yearRanks', () => {
+	it('orders the lines with a value in each year, highest first, ties in line order', () => {
+		const ranks = yearRanks('share', [
+			[0.1, 0.3, null],
+			[0.2, 0.3, 0.5],
+			[0.05, 0.1, 0.4]
+		]);
+		expect(ranks).toEqual([
+			[2, 1, null],
+			[1, 2, 1],
+			[3, 3, 2]
+		]);
+	});
+
+	it('leaves a multiple of 0 unranked, since its axis has no place for it', () => {
+		expect(yearRanks('multiple', [[0], [1.2]])).toEqual([[null], [1]]);
+	});
+});
+
+describe('bumpPath', () => {
+	it('steps between ranks on level-ended curves and lifts the pen over a gap', () => {
+		expect(bumpPath([[0, 10], [20, 30], null, [60, 5]])).toBe(
+			'M0.0,10.0C10.0,10.0 10.0,30.0 20.0,30.0M60.0,5.0h0'
+		);
+	});
+});
+
+describe('seriesRanks', () => {
+	const line = (rootType: string, values: number[]): TimelineLine => ({
+		name: rootType,
+		semanticId: rootType,
+		rootType,
+		values,
+		ranks: null
+	});
+
+	it('ranks peers among the lines of their kind, never beside a line of another', () => {
+		const ranks = seriesRanks({
+			id: 'timeline_vs_expected',
+			value: { type: 'multiple' },
+			measure: 'vsExpected',
+			base: null,
+			group: 'efficiency',
+			views: ['lines', 'ranks'],
+			rankScope: 'peers',
+			own: true,
+			shown: 3,
+			cohort: null,
+			lines: [
+				line('institutions', [1.2, 0.8]),
+				line('countries', [2, 2]),
+				line('institutions', [0.9, 1.1])
+			]
+		});
+		expect(ranks).toEqual([
+			[1, 2],
+			[null, null],
+			[2, 1]
+		]);
+	});
+});
+
+describe('inView', () => {
+	const series = (
+		id: string,
+		measure: TimelineSeries['measure'],
+		group: TimelineSeries['group'],
+		views: TimelineSeries['views']
+	) => ({ id, measure, group, views }) as TimelineSeries;
+	const all = [
+		series('country citations', 'citations', 'volume', ['lines']),
+		series('world papers', 'papers', 'volume', ['lines', 'ranks']),
+		series('world citations', 'citations', 'volume', ['lines', 'ranks']),
+		series('vs expected', 'vsExpected', 'efficiency', ['lines', 'ranks']),
+		series('hit rate', 'hitRate', 'efficiency', ['ranks'])
+	];
+
+	it('keeps a series in a view it offers, else turns to one of its measure, else of its group', () => {
+		expect(inView(all, 'world papers', 'ranks').id).toBe('world papers');
+		expect(inView(all, 'country citations', 'ranks').id).toBe('world citations');
+		expect(inView(all, 'hit rate', 'lines').id).toBe('vs expected');
+	});
+});
+
+describe('rankHeights', () => {
+	it('stands rank 1 highest and the worst rank shown at 1, keeping gaps', () => {
+		expect(rankHeights([1, 3, null, 2])).toEqual([3, 1, null, 2]);
+	});
+});
+
+describe('rankWindow', () => {
+	it('opens on the latest years that fit, never under the fewest a zoom allows', () => {
+		const [lo, hi] = rankWindow(70, 200, 0);
+		expect(hi).toBe(69);
+		expect(hi - lo + 1).toBeGreaterThanOrEqual(MIN_ZOOM_YEARS);
+		expect(hi - lo + 1).toBeLessThan(70);
+		expect(rankWindow(70, 0, 0)).toEqual([70 - MIN_ZOOM_YEARS, 69]);
+		expect(rankWindow(4, 2000, 0)).toEqual([0, 3]);
+	});
+
+	it('never spans a long record whole, however wide, nor years before the first ranked', () => {
+		expect(rankYears(1e6)).toBe(rankYears(2e6));
+		expect(rankWindow(70, 1e6, 0)[0]).toBeGreaterThan(0);
+		expect(rankWindow(70, 1e6, 60)).toEqual([60, 69]);
+	});
+});
+
+describe('zoomedYears', () => {
+	it('narrows a zoom to the span and to none before the first year with data', () => {
+		expect(zoomedYears([10, 40], 20, 0)).toEqual([20, 40]);
+		expect(zoomedYears([10, 40], 50, 25)).toEqual([25, 40]);
+	});
+
+	it('drops a zoom that ends too soon after the first year to keep the fewest years', () => {
+		expect(zoomedYears([5, 15], 50, 30)).toBeNull();
+		expect(zoomedYears([5, 30 + MIN_ZOOM_YEARS - 2], 50, 30)).toBeNull();
+		expect(zoomedYears([5, 30 + MIN_ZOOM_YEARS - 1], 50, 30)).toEqual([
+			30,
+			30 + MIN_ZOOM_YEARS - 1
+		]);
+	});
+});
+
+describe('hoverYear', () => {
+	it('picks the nearest year under the pointer, none off the plot', () => {
+		expect(hoverYear(105, 100, 200, 10, 20)).toBe(10);
+		expect(hoverYear(300, 100, 200, 10, 20)).toBe(20);
+		expect(hoverYear(195, 100, 200, 10, 20)).toBe(15);
+		expect(hoverYear(99, 100, 200, 10, 20)).toBeNull();
+		expect(hoverYear(301, 100, 200, 10, 20)).toBeNull();
+		expect(hoverYear(150, 100, 200, 10, 10)).toBe(10);
+	});
+});
+
+describe('firstWithValue', () => {
+	it('starts at the first year any row has a value, within the range', () => {
+		const rows = [
+			[null, null, 3, 4],
+			[null, 2, null, 5]
+		];
+		const has = (v: number | null | undefined) => v != null;
+		expect(firstWithValue(rows, 0, 3, has)).toBe(1);
+		expect(firstWithValue(rows, 2, 3, has)).toBe(2);
+		expect(firstWithValue([[null, null]], 0, 1, has)).toBe(0);
+	});
+});
+
+describe('rankTicks', () => {
+	it('labels every rank while each has room', () => {
+		expect(rankTicks(1, 5, 20, 18)).toEqual([1, 2, 3, 4, 5]);
+	});
+
+	it('labels round ranks, and the first where it keeps apart, on a crowded axis', () => {
+		expect(rankTicks(21, 166, 2, 18)).toEqual([
+			21, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160
+		]);
+		expect(rankTicks(28, 61, 2, 18)).toEqual([30, 40, 50, 60]);
 	});
 });

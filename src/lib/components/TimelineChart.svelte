@@ -1,235 +1,168 @@
 <script lang="ts">
 	import { METHODOLOGY, type TimelineResp } from '$lib/wire/rankless_server/responses';
+	import type { TimelineGroup, TimelineView } from '$lib/wire/rankless_rs/timeline';
 	import type * as tt from '$lib/tree-types';
-	import { FONT_SIZE_PX } from '$lib/constants';
 	import { formatValue } from '$lib/table-utils';
-	import { entToLink } from '$lib/tree-functions';
-	import { CHAR_W, clipToWidth, gutterWidth } from '$lib/utils/cards';
-	import { spacedYearStep, yearLabel } from '$lib/utils/year-ticks';
-	import { TIMELINE_PEERS_ID } from '$lib/wire/rankless_rs/timeline';
+	import { prettifyRoot } from '$lib/text-format-util';
+	import { TIMELINE, TIMELINE_PEERS_ID } from '$lib/wire/rankless_rs/timeline';
 	import {
-		axisLabel,
 		drawn,
-		fitAxis,
-		lineKey,
-		linePath,
+		firstWithValue,
+		inView,
 		lineSlots,
-		spreadLabels,
+		rankHeights,
+		rankWindow,
+		rankYears,
+		seriesGroups,
+		seriesRanks,
+		zoomedYears,
 		MIN_ZOOM_YEARS
 	} from '$lib/utils/timeline-chart';
+	import { LABEL_SHARE, isCompact } from '$lib/utils/timeline-layout';
+	import Picker from './Picker.svelte';
 	import ViewToggle from './ViewToggle.svelte';
 	import YearRangeBrush from './YearRangeBrush.svelte';
+	import TimelineLines from './TimelineLines.svelte';
+	import TimelineRanks from './TimelineRanks.svelte';
 
-	// A timeline root's metrics over the years: the entity's line beside the ones it is compared
-	// with, one metric at a time. The brush below narrows the years shown and the axis refits to them.
+	// A timeline root's series over the years, one at a time, in one of two views: as lines, the
+	// entity's beside the nearest it is compared with (or a country's largest fields), or as ranks
+	// within each year, among those lines or among every entity of its kind. The toggle picks the
+	// view and the title the series among those the view offers. The series picked stays the
+	// reader's across views: a view that does not offer it shows its counterpart there (`inView`),
+	// and a switch back shows it again. A series without a line view states no values. The brush below spans the years from the first a shown
+	// line has a value, drawing the entity's line (its ranks in a rank view). Each view keeps the zoom
+	// the brush last set on it (`zoomedYears`: narrowed to what fits, a rank view's within
+	// `rankYears`, dropped where it ends too soon after the series' first year); until then, and once
+	// reset, it shows its default years at any width: lines from `TIMELINE.openYear`, ranks the
+	// latest that fit. A narrow chart names its lines in a legend under the plot (`isCompact`).
 	export let timeline: TimelineResp;
 
-	const TEXT_PX = FONT_SIZE_PX * 0.75;
-	// The monospace glyph advance, what label widths are estimated from.
-	const CHAR_PX = TEXT_PX * CHAR_W.mono;
-	const KEY_PX = 14;
-	const GAP_PX = 6;
-	const TOP_PX = TEXT_PX;
-	const BOTTOM_PX = TEXT_PX * 2;
-	// The most of the width the end labels take.
-	const LABEL_SHARE = 0.34;
 	const texts = new Map(METHODOLOGY.texts.map((t) => [t.id, t]));
 	const peersText = texts.get(TIMELINE_PEERS_ID);
+	const VIEWS: [TimelineView, string][] = [
+		['lines', 'lines'],
+		['ranks', 'ranks']
+	];
+	const GROUP_LABELS: Record<TimelineGroup, string> = {
+		efficiency: 'Impact',
+		volume: 'Shares',
+		fields: 'Fields'
+	};
 
-	let metricId = '';
-	let range: [number, number] = [0, 0];
-	let hover: number | null = null;
+	let picked: string;
+	let view: TimelineView;
+	let zooms: Partial<Record<TimelineView, [number, number]>> = {};
 	let width = 0;
-	let height = 0;
-	let readoutW = 0;
 
 	$: reset(timeline);
+	$: metric = inView(timeline.metrics, picked, view);
 	$: n = timeline.metrics[0].lines[0].values.length;
-	$: metric = timeline.metrics.find((m) => m.id === metricId) ?? timeline.metrics[0];
+	$: viewOptions = VIEWS.filter(([v]) => timeline.metrics.some((s) => s.views.includes(v)));
 	$: type = metric.value.type;
 	$: about = texts.get(metric.id);
-	$: slots = lineSlots(timeline.metrics);
+	$: menu = seriesGroups(timeline.metrics.filter((s) => s.views.includes(view))).map(
+		([g, ss]) =>
+			[GROUP_LABELS[g], ss.map((s) => [s.id, texts.get(s.id)?.label ?? s.id] as const)] as const
+	);
+	$: compact = isCompact(width);
+	// A line keeps its colour across the series that show the entity, and the fields across theirs.
+	$: slots = lineSlots(timeline.metrics.filter((s) => s.own === metric.own));
+	$: rootType = metric.lines[0].rootType as tt.RootType;
+	$: cohortOf =
+		metric.rankScope === 'country'
+			? `${prettifyRoot(rootType)} in ${timeline.country}`
+			: prettifyRoot(rootType);
+	$: rankPlotW = width * (1 - LABEL_SHARE);
+	$: maxSpan = view === 'ranks' ? rankYears(rankPlotW) - 1 : n - 1;
+	$: ranks = view === 'ranks' ? seriesRanks(metric) : null;
+	$: first = ranks
+		? firstWithValue(ranks, 0, n - 1, (r) => r != null)
+		: firstWithValue(
+				metric.lines.slice(0, metric.shown).map((l) => l.values),
+				0,
+				n - 1,
+				(v) => drawn(type, v ?? null)
+			);
+	$: opensAt = Math.min(Math.max(first, TIMELINE.openYear - timeline.startYear), n - 1);
+	$: home = ranks ? rankWindow(n, rankPlotW, first) : ([opensAt, n - 1] as [number, number]);
+	$: zoom = zooms[view];
+	$: zoomed = zoom && zoomedYears(zoom, maxSpan, first);
+	$: range = zoomed ?? home;
 	$: [lo, hi] = range;
-	$: zoomed = lo > 0 || hi < n - 1;
 	$: format = (v: number) => formatValue(type, v);
-
-	$: axis = fitAxis(
-		type,
-		metric.lines.flatMap((l) =>
-			l.values.slice(lo, hi + 1).filter((v): v is number => drawn(type, v))
-		)
-	);
-	$: tickLabels = axis.ticks.map((t) => axisLabel(type, t));
-	$: left = gutterWidth(tickLabels, TEXT_PX, GAP_PX);
-	$: labelChars = Math.max(...metric.lines.map((l) => l.name.length));
-	$: labelW = Math.min(width * LABEL_SHARE, KEY_PX + GAP_PX + labelChars * CHAR_PX);
-	$: plotW = Math.max(0, width - left - labelW - GAP_PX);
-	$: plotH = Math.max(0, height - TOP_PX - BOTTOM_PX);
-	$: x = (i: number) => left + (hi > lo ? ((i - lo) / (hi - lo)) * plotW : plotW / 2);
-	$: y = (v: number) => TOP_PX + (1 - axis.at(v)) * plotH;
-
-	$: lines = metric.lines.map((l, i) => {
-		const shown = l.values.slice(lo, hi + 1);
-		const last = shown.findLastIndex((v) => drawn(type, v));
-		return {
-			line: l,
-			entity: i === 0,
-			slot: slots.get(lineKey(l)) ?? 0,
-			path: linePath(shown.map((v, k) => (drawn(type, v) ? [x(lo + k), y(v)] : null))),
-			endY: last < 0 ? null : y(shown[last]!)
-		};
-	});
-	$: ended = lines.filter((l) => l.endY != null);
-	$: labelYs = spreadLabels(
-		ended.map((l) => l.endY!),
-		TOP_PX,
-		TOP_PX + plotH,
-		TEXT_PX * 1.25
-	);
-	$: nameW = labelW - KEY_PX - GAP_PX;
-
-	$: yearStep = spacedYearStep(plotW / Math.max(hi - lo, 1), CHAR_PX, timeline.startYear);
-	$: yearTicks = Array.from({ length: hi - lo + 1 }, (_, k) => lo + k).filter(
-		(i) => (timeline.startYear + i) % yearStep === 0
-	);
-
-	$: readout =
-		hover == null
-			? []
-			: lines
-					.flatMap((l) => {
-						const v = l.line.values[hover!];
-						return drawn(type, v) ? [{ ...l, v }] : [];
-					})
-					.sort((a, b) => b.v - a.v);
-	// Beside the crosshair, on the side with more room, never past the chart's edges.
-	$: readoutX =
-		hover == null
-			? 0
-			: Math.max(
-					0,
-					Math.min(
-						width - readoutW,
-						x(hover) > left + plotW / 2 ? x(hover) - GAP_PX * 2 - readoutW : x(hover) + GAP_PX * 2
-					)
-				);
+	// Rank heights sit on a linear axis from 0, as a share's do.
+	$: [overview, overviewType] = ranks
+		? [rankHeights(ranks[0]), 'share' as const]
+		: [metric.lines[0].values, type];
 
 	function reset(t: TimelineResp) {
-		metricId = t.metrics[0].id;
-		range = [0, t.metrics[0].lines[0].values.length - 1];
-		hover = null;
-	}
-
-	function point(e: PointerEvent) {
-		const px = e.clientX - (e.currentTarget as Element).getBoundingClientRect().left;
-		const k = Math.round(((px - left) / Math.max(plotW, 1)) * (hi - lo));
-		hover = px < left || px > left + plotW ? null : lo + Math.min(Math.max(k, 0), hi - lo);
+		picked = t.metrics[0].id;
+		view = t.metrics[0].views[0];
+		zooms = {};
 	}
 </script>
 
 <header class="head">
-	<h2>{about?.label ?? metric.id}</h2>
-	{#if timeline.metrics.length > 1}
-		<ViewToggle
-			options={timeline.metrics.map((m) => {
-				const t = texts.get(m.id);
-				return [m.id, t?.header ?? t?.label ?? m.id] as const;
-			})}
-			bind:value={metricId}
-		/>
+	<h2>
+		{#if timeline.metrics.length > 1}
+			<Picker
+				groups={menu}
+				bind:value={() => metric.id, (id) => (picked = id)}
+				label="What the timeline shows"
+			/>
+		{:else}
+			{about?.label ?? metric.id}
+		{/if}
+	</h2>
+	{#if viewOptions.length > 1}
+		<ViewToggle options={viewOptions} bind:value={view} />
 	{/if}
 </header>
 
-<div class="plot" bind:clientWidth={width} bind:clientHeight={height}>
-	{#if plotW > 0 && plotH > 0}
-		<svg
-			{width}
-			{height}
-			role="img"
-			aria-label={about?.label}
-			on:pointermove={point}
-			on:pointerdown={point}
-			on:pointerleave={() => (hover = null)}
-		>
-			{#each axis.ticks as t, i (i)}
-				<line
-					class="grid"
-					class:ref={type === 'multiple' && t === 1}
-					x1={left}
-					x2={left + plotW}
-					y1={y(t)}
-					y2={y(t)}
-				/>
-				<text class="tick" x={left - GAP_PX} y={y(t) + TEXT_PX * 0.35} text-anchor="end"
-					>{tickLabels[i]}</text
-				>
-			{/each}
-			{#each yearTicks as i (i)}
-				<text class="tick" x={x(i)} y={height - TEXT_PX * 0.4} text-anchor="middle"
-					>{yearLabel(timeline.startYear + i, yearStep)}</text
-				>
-			{/each}
-
-			{#each [...lines].reverse() as l, i (i)}
-				<path class="line slot-{l.slot}" class:entity={l.entity} d={l.path} />
-			{/each}
-
-			{#each ended as l, i (i)}
-				<g class="end slot-{l.slot}" transform="translate({left + plotW + GAP_PX}, {labelYs[i]})">
-					<line class="key" x1="0" x2={KEY_PX} y1="0" y2="0" />
-					{#if l.entity}
-						<text class="name entity" x={KEY_PX + GAP_PX} y={TEXT_PX * 0.35}
-							>{clipToWidth(l.line.name, nameW, TEXT_PX, CHAR_W.mono)}</text
-						>
-					{:else}
-						<a href={entToLink({ ...l.line, rootType: l.line.rootType as tt.RootType })}>
-							<text class="name" x={KEY_PX + GAP_PX} y={TEXT_PX * 0.35}
-								>{clipToWidth(l.line.name, nameW, TEXT_PX, CHAR_W.mono)}</text
-							>
-						</a>
-					{/if}
-				</g>
-			{/each}
-
-			{#if hover != null}
-				<line class="crosshair" x1={x(hover)} x2={x(hover)} y1={TOP_PX} y2={TOP_PX + plotH} />
-				{#each readout as r, i (i)}
-					<circle class="dot slot-{r.slot}" cx={x(hover)} cy={y(r.v)} r="3.5" />
-				{/each}
-			{/if}
-		</svg>
-		{#if hover != null && readout.length > 0}
-			<div
-				class="readout"
-				bind:offsetWidth={readoutW}
-				style:left="{readoutX}px"
-				style:top="{TOP_PX}px"
-			>
-				<div class="year">{timeline.startYear + hover}</div>
-				{#each readout as r, i (i)}
-					<div class="row slot-{r.slot}">
-						<span class="key"></span>
-						<strong>{format(r.v)}</strong>
-						<span class="who" class:entity={r.entity}>{r.line.name}</span>
-					</div>
-				{/each}
-			</div>
-		{/if}
+<div class="chart" bind:clientWidth={width}>
+	{#if ranks}
+		<TimelineRanks
+			series={metric}
+			{ranks}
+			{slots}
+			{lo}
+			{hi}
+			startYear={timeline.startYear}
+			{format}
+			{cohortOf}
+			{compact}
+			values={metric.views.includes('lines')}
+		/>
+	{:else}
+		<TimelineLines
+			series={metric}
+			{slots}
+			{lo}
+			{hi}
+			startYear={timeline.startYear}
+			{format}
+			{compact}
+		/>
 	{/if}
 </div>
 
-{#if n > MIN_ZOOM_YEARS}
+{#if n - first > MIN_ZOOM_YEARS}
 	<div class="zoom">
 		<YearRangeBrush
-			values={metric.lines[0].values}
-			{type}
-			startYear={timeline.startYear}
-			bind:range
+			values={overview.slice(first)}
+			type={overviewType}
+			startYear={timeline.startYear + first}
+			{maxSpan}
+			range={[lo - first, hi - first]}
+			mark={([a, b]) => (zooms = { ...zooms, [view]: [a + first, b + first] })}
 		/>
 		<div class="zoom-note">
 			<span>{timeline.startYear + lo}–{timeline.startYear + hi}</span>
 			{#if zoomed}
-				<button class="reset" on:click={() => (range = [0, n - 1])}>all years</button>
+				<button class="reset" on:click={() => (zooms = { ...zooms, [view]: undefined })}
+					>{view === 'ranks' ? 'latest years' : `from ${timeline.startYear + home[0]}`}</button
+				>
 			{:else}
 				<span class="hint">drag to zoom</span>
 			{/if}
@@ -242,160 +175,26 @@
 		<summary>How this is measured</summary>
 		<p>{about.meaning}</p>
 		{#if about.rationale}<p>{about.rationale}</p>{/if}
-		{#if peersText}<p>{peersText.meaning}</p>{/if}
+		{#if peersText && metric.own}<p>{peersText.meaning}</p>{/if}
 	</details>
 {/if}
 
 <style>
-	/* The labels move with the lines they name, at once. */
-	.end {
-		transition: none;
+	.head h2 {
+		flex: 1 1 16em;
+		min-width: 0;
+		margin: 0;
+		font-size: var(--text-md);
+		text-align: left;
 	}
 
 	.head {
 		display: flex;
-		align-items: center;
+		align-items: flex-start;
 		justify-content: space-between;
 		flex-wrap: wrap;
 		gap: 8px;
-	}
-
-	.head h2 {
-		text-align: left;
-		margin: 0;
-	}
-
-	.plot {
-		position: relative;
-		width: 100%;
-		aspect-ratio: 2.2;
-		min-height: 200px;
-		font-size: 0.75rem;
-	}
-
-	svg {
-		display: block;
-		overflow: visible;
-		touch-action: pan-y;
-	}
-
-	/* Identity also rides the end labels. */
-	.slot-0 {
-		--series: var(--color-series-0);
-	}
-	.slot-1 {
-		--series: var(--color-series-1);
-	}
-	.slot-2 {
-		--series: var(--color-series-2);
-	}
-	.slot-3 {
-		--series: var(--color-series-3);
-	}
-	.slot-4 {
-		--series: var(--color-series-4);
-	}
-
-	.grid {
-		stroke: currentColor;
-		stroke-width: 1;
-		opacity: 0.12;
-	}
-
-	.grid.ref {
-		opacity: 0.4;
-	}
-
-	.tick {
-		fill: currentColor;
-		opacity: 0.6;
-	}
-
-	.line {
-		fill: none;
-		stroke: var(--series);
-		stroke-width: 1.6;
-		stroke-linejoin: round;
-		stroke-linecap: round;
-	}
-
-	.line.entity {
-		stroke-width: 2.6;
-	}
-
-	.end .key {
-		stroke: var(--series);
-		stroke-width: 2.6;
-		stroke-linecap: round;
-	}
-
-	.name {
-		fill: currentColor;
-		opacity: 0.8;
-	}
-
-	.name.entity {
-		font-weight: 700;
-		opacity: 1;
-	}
-
-	a:hover .name {
-		text-decoration: underline;
-		opacity: 1;
-	}
-
-	.crosshair {
-		stroke: currentColor;
-		stroke-width: 1;
-		opacity: 0.35;
-	}
-
-	.dot {
-		fill: var(--series);
-		stroke: var(--text-bg);
-		stroke-width: 2;
-	}
-
-	.readout {
-		position: absolute;
-		pointer-events: none;
-		background: var(--text-bg);
-		border: 1px solid rgba(var(--color-range-15), 0.25);
-		border-radius: 4px;
-		padding: 4px 8px;
-		font-size: var(--text-sm);
-		white-space: nowrap;
-		max-width: 70%;
-		overflow: hidden;
-		box-shadow: 1px 1px 6px rgba(0, 0, 0, 0.12);
-	}
-
-	.readout .year {
-		font-weight: 700;
-		margin-bottom: 2px;
-	}
-
-	.readout .row {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-	}
-
-	.readout .key {
-		width: 12px;
-		height: 0;
-		border-top: 2.6px solid var(--series);
-		flex-shrink: 0;
-	}
-
-	.readout .who {
-		opacity: 0.7;
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
-
-	.readout .who.entity {
-		opacity: 1;
+		margin-bottom: 6px;
 	}
 
 	.zoom {

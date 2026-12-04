@@ -1,4 +1,5 @@
 import type { TimelineLine, TimelineSeries } from '$lib/wire/rankless_server/responses';
+import type { TimelineGroup, TimelineView } from '$lib/wire/rankless_rs/timeline';
 import type { ValueType } from '$lib/wire/rankless_trees/metrics';
 import { formatValue } from '$lib/table-utils';
 import { niceTicks } from '$lib/utils/year-ticks';
@@ -8,6 +9,12 @@ export type Axis = { at: (v: number) => number; ticks: number[] };
 
 // The fewest years a zoom narrows to.
 export const MIN_ZOOM_YEARS = 5;
+// The least room between years a rank view keeps, and the most years it spans at any width: ranks
+// read only over a stretch, so it opens on the latest years and its zoom stays within them.
+const RANK_YEAR_PX = 22;
+const RANK_MAX_YEARS = 25;
+// The rank steps a rank axis labels when it has no room for every rank.
+const RANK_STEPS = [1, 2, 5, 10, 20, 25, 50, 100, 200, 500, 1000];
 // How near an edge of the brush's mark a press grabs it.
 const BRUSH_EDGE_PX = 10;
 const AXIS_TICKS = 3;
@@ -82,13 +89,166 @@ export function drawn(type: ValueType['type'], v: number | null): v is number {
 	return v != null && (type !== 'multiple' || v > 0);
 }
 
-// Each line's colour slot, by first appearance over every metric, so a line keeps its colour when
-// the metric changes.
+// Each line's colour slot, by first appearance over every metric's drawn lines and then over the
+// ones only a rank view shows, so a line keeps its colour when the metric or the view changes.
 export function lineSlots(metrics: TimelineSeries[]): Map<string, number> {
 	const slots = new Map<string, number>();
-	for (const m of metrics)
-		for (const l of m.lines) if (!slots.has(lineKey(l))) slots.set(lineKey(l), slots.size);
+	const add = (ls: TimelineLine[]) => {
+		for (const l of ls) if (!slots.has(lineKey(l))) slots.set(lineKey(l), slots.size);
+	};
+	for (const m of metrics) add(m.lines.slice(0, m.shown));
+	for (const m of metrics) add(m.lines);
 	return slots;
+}
+
+// Each line's place among the lines with a drawn value in each year, 1 the highest, ties in line
+// order; null in a year it has none. O(years × lines log lines).
+export function yearRanks(
+	type: ValueType['type'],
+	lines: (number | null)[][]
+): (number | null)[][] {
+	const out = lines.map((l) => l.map((): number | null => null));
+	const years = Math.max(0, ...lines.map((l) => l.length));
+	for (let i = 0; i < years; i++) {
+		const ranked = lines
+			.map((l, k) => [k, l[i] ?? null] as const)
+			.filter((e): e is readonly [number, number] => drawn(type, e[1]))
+			.sort((a, b) => b[1] - a[1] || a[0] - b[0]);
+		ranked.forEach(([k], r) => (out[k][i] = r + 1));
+	}
+	return out;
+}
+
+// An SVG path through rank positions, each step an S-curve level at both ends; broken where a rank
+// is missing, a lone point a zero-length stroke as in `linePath`.
+export function bumpPath(points: ([number, number] | null)[]): string {
+	let d = '';
+	let prev: [number, number] | null = null;
+	let run = 0;
+	for (const p of [...points, null]) {
+		if (p == null) {
+			if (run === 1) d += 'h0';
+			run = 0;
+		} else if (prev == null || run === 0) {
+			d += `M${p[0].toFixed(1)},${p[1].toFixed(1)}`;
+			run = 1;
+		} else {
+			const mid = ((prev[0] + p[0]) / 2).toFixed(1);
+			d += `C${mid},${prev[1].toFixed(1)} ${mid},${p[1].toFixed(1)} ${p[0].toFixed(1)},${p[1].toFixed(1)}`;
+			run++;
+		}
+		prev = p;
+	}
+	return d;
+}
+
+// A series' ranks by year, 1 the highest: among every entity of its kind (or of its country) where it
+// carries them, else among its own lines of its first line's kind, so a line of another kind (an
+// institution's country) is never ranked.
+export function seriesRanks(s: TimelineSeries): (number | null)[][] {
+	const none = (l: TimelineLine) => l.values.map(() => null);
+	if (s.rankScope !== 'peers') return s.lines.map((l) => l.ranks ?? none(l));
+	const kind = s.lines[0].rootType;
+	return yearRanks(
+		s.value.type,
+		s.lines.map((l) => (l.rootType === kind ? l.values : none(l)))
+	);
+}
+
+// The ranks a rank axis from `first` to `last` labels: every one while a rank has `minPx` of height,
+// else the multiples of the finest `RANK_STEPS` step that does, and `first` where it keeps apart.
+export function rankTicks(first: number, last: number, pxPerRank: number, minPx: number): number[] {
+	const step = RANK_STEPS.find((s) => s * pxPerRank >= minPx) ?? RANK_STEPS.at(-1)!;
+	const out: number[] = [];
+	for (let r = Math.max(step, Math.ceil(first / step) * step); r <= last; r += step) out.push(r);
+	if (step > 1 && (out.length === 0 || (out[0] - first) * 2 >= step)) out.unshift(first);
+	return out;
+}
+
+// The most years a rank view across `plotW` spans: `RANK_YEAR_PX` apart, at least
+// `MIN_ZOOM_YEARS`, at most `RANK_MAX_YEARS`.
+export function rankYears(plotW: number): number {
+	return Math.min(RANK_MAX_YEARS, Math.max(MIN_ZOOM_YEARS, Math.floor(plotW / RANK_YEAR_PX) + 1));
+}
+
+// The first year from `lo` to `hi` where any of `rows` has a value (`has`), where a view starts so
+// that no years stand empty before its lines; `lo` when none does.
+export function firstWithValue<T>(
+	rows: T[][],
+	lo: number,
+	hi: number,
+	has: (v: T | undefined) => boolean
+): number {
+	for (let i = lo; i <= hi; i++) if (rows.some((r) => has(r[i]))) return i;
+	return lo;
+}
+
+// The years a rank view opens on: the latest `rankYears`, none before year index `first`.
+export function rankWindow(n: number, plotW: number, first: number): [number, number] {
+	return [Math.max(first, n - rankYears(plotW)), n - 1];
+}
+
+// The years a zoom shows, narrowed to within `span` years before its end and to none before year
+// index `first`; none where it ends too soon after `first` to keep `MIN_ZOOM_YEARS`, as a zoom
+// made on another series can.
+export function zoomedYears(
+	[lo, hi]: [number, number],
+	span: number,
+	first: number
+): [number, number] | null {
+	return hi - first < MIN_ZOOM_YEARS - 1 ? null : [Math.max(lo, hi - span, first), hi];
+}
+
+// Where year index `i` sits across a plot of `plotW` from `left` showing `from` to `hi`; a single
+// year sits in its middle.
+export function plotX(
+	left: number,
+	plotW: number,
+	from: number,
+	hi: number
+): (i: number) => number {
+	return (i) => left + (hi > from ? ((i - from) / (hi - from)) * plotW : plotW / 2);
+}
+
+// The year index nearest a pointer at `px` over such a plot; none off it.
+export function hoverYear(
+	px: number,
+	left: number,
+	plotW: number,
+	from: number,
+	hi: number
+): number | null {
+	if (px < left || px > left + plotW) return null;
+	const k = Math.round(((px - left) / Math.max(plotW, 1)) * (hi - from));
+	return from + Math.min(Math.max(k, 0), hi - from);
+}
+
+// The served series by group, the groups in served order: the sections a series is picked from.
+export function seriesGroups(metrics: TimelineSeries[]): [TimelineGroup, TimelineSeries[]][] {
+	const out = new Map<TimelineGroup, TimelineSeries[]>();
+	for (const s of metrics) (out.get(s.group) ?? out.set(s.group, []).get(s.group)!).push(s);
+	return [...out];
+}
+
+// A line's ranks as heights for an overview strip: 1 the highest, the worst shown at 1.
+export function rankHeights(ranks: (number | null)[]): (number | null)[] {
+	const worst = Math.max(1, ...ranks.filter((r): r is number => r != null));
+	return ranks.map((r) => (r == null ? null : worst + 1 - r));
+}
+
+// The series `view` shows for the one picked (`id`): itself where it offers that view, else the
+// first of its measure that does (an institution's share of its country's ranks as its share of the
+// world's), else the first of its group, else the first.
+export function inView(metrics: TimelineSeries[], id: string, view: TimelineView): TimelineSeries {
+	const picked = metrics.find((s) => s.id === id) ?? metrics[0];
+	const offered = metrics.filter((s) => s.views.includes(view));
+	return (
+		(offered.includes(picked) ? picked : undefined) ??
+		offered.find((s) => s.measure === picked.measure) ??
+		offered.find((s) => s.group === picked.group) ??
+		offered[0] ??
+		picked
+	);
 }
 
 export function lineKey(l: TimelineLine): string {

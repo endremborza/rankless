@@ -9,13 +9,16 @@
 		type BrushMode
 	} from '$lib/utils/timeline-chart';
 
-	// The overview under a timeline: the entity's whole line with the shown years marked on it.
+	// The overview under a timeline: `values` over its years, with the shown years marked on them.
 	// Dragging across it marks other years, dragging a narrower mark moves it, dragging an edge
 	// stretches it; from the keyboard the arrows move the mark and up and down narrow and widen it.
+	// A mark spans at most `maxSpan` years past its first; `mark` is handed each new one.
 	export let values: (number | null)[];
 	export let type: ValueType['type'];
 	export let range: [number, number];
+	export let mark: (range: [number, number]) => void;
 	export let startYear: number;
+	export let maxSpan: number;
 
 	const HEIGHT_PX = 30;
 	const SPAN = MIN_ZOOM_YEARS - 1;
@@ -52,19 +55,23 @@
 		if (!drag) return;
 		const { i } = at(e);
 		const [lo, hi] = drag.start;
-		if (drag.mode === 'move') range = shifted(drag.start, i - drag.anchor);
-		else if (drag.mode === 'lo') range = [Math.max(0, Math.min(i, hi - SPAN)), hi];
-		else if (drag.mode === 'hi') range = [lo, Math.min(n - 1, Math.max(i, lo + SPAN))];
-		else if (Math.abs(i - drag.anchor) >= SPAN)
-			range = [Math.min(i, drag.anchor), Math.max(i, drag.anchor)];
+		if (drag.mode === 'move') mark(shifted(drag.start, i - drag.anchor));
+		else if (drag.mode === 'lo') mark([Math.max(0, hi - maxSpan, Math.min(i, hi - SPAN)), hi]);
+		else if (drag.mode === 'hi') mark([lo, Math.min(n - 1, lo + maxSpan, Math.max(i, lo + SPAN))]);
+		else if (Math.abs(i - drag.anchor) >= SPAN) {
+			const to =
+				drag.anchor + Math.sign(i - drag.anchor) * Math.min(Math.abs(i - drag.anchor), maxSpan);
+			mark([Math.min(to, drag.anchor), Math.max(to, drag.anchor)]);
+		}
 	}
 
 	function key(e: KeyboardEvent) {
 		const [lo, hi] = range;
 		const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
-		if (step) range = shifted(range, step);
-		else if (e.key === 'ArrowUp' && hi - lo - 2 >= SPAN) range = [lo + 1, hi - 1];
-		else if (e.key === 'ArrowDown') range = [Math.max(0, lo - 1), Math.min(n - 1, hi + 1)];
+		if (step) mark(shifted(range, step));
+		else if (e.key === 'ArrowUp' && hi - lo - 2 >= SPAN) mark([lo + 1, hi - 1]);
+		else if (e.key === 'ArrowDown' && hi - lo + 2 <= maxSpan)
+			mark([Math.max(0, lo - 1), Math.min(n - 1, hi + 1)]);
 		else return;
 		e.preventDefault();
 	}
