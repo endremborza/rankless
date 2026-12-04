@@ -688,7 +688,7 @@ mod tests {
     #[test]
     fn a_hit_share_opens_once_its_window_holds_enough_hit_papers() {
         let b = bases(&WORLD, None);
-        let width = (2 * TIMELINE.half_window + 1) as f64;
+        let width = WINDOW_YEARS as f64;
         let enough = (TIMELINE.hit_evidence / width).ceil() as u32;
         let r = rec(100, 0, 0.0);
         let shares = |hits: &YearCounts| {
@@ -717,7 +717,7 @@ mod tests {
     #[test]
     fn a_hit_rate_shows_once_its_papers_were_expected_to_yield_enough_hits() {
         let b = bases(&WORLD, None);
-        let width = (2 * TIMELINE.half_window + 1) as f64;
+        let width = WINDOW_YEARS as f64;
         let enough = (TIMELINE.hit_evidence / b.pooled_hit_rate / width).ceil() as u32;
         let hits = [1; N_YEARS];
         let rates = |papers: u32| {

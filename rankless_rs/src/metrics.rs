@@ -6,7 +6,7 @@ use wiretypes::wire;
 use crate::{
     env_consts::{FINAL_YEAR, START_YEAR},
     ladder::{LADDER_LEN, LADDER_PCT_BANDS},
-    timeline::{TimelineSpec, TIMELINE},
+    timeline::{TimelineSpec, TIMELINE, WINDOW_YEARS},
     work_identity::ABSTRACT_COPY_PREFIXES,
 };
 
@@ -425,7 +425,8 @@ pub fn text_vars() -> Vec<(&'static str, String)> {
         "counted as if it had also drawn {} more citations, exactly as many as expected",
         decimal(STEADYING.citations)
     );
-    let timeline_window = (2 * TIMELINE.half_window + 1).to_string();
+    let timeline_window = WINDOW_YEARS.to_string();
+    let hit_evidence = decimal(TIMELINE.hit_evidence);
     vec![
         ("top_share", percent(p.top_share)),
         ("w_sf_year", percent(p.w_sf_year)),
@@ -446,7 +447,7 @@ pub fn text_vars() -> Vec<(&'static str, String)> {
         ),
         ("timeline_window", timeline_window.clone()),
         ("timeline_evidence", decimal(TIMELINE.evidence)),
-        ("timeline_hit_evidence", decimal(TIMELINE.hit_evidence)),
+        ("timeline_hit_evidence", hit_evidence.clone()),
         ("timeline_fields", TIMELINE.n_fields.to_string()),
         ("timeline_peers", TIMELINE.n_peers.to_string()),
         ("timeline_ranked_peers", TIMELINE.n_ranked_peers.to_string()),
@@ -457,8 +458,7 @@ pub fn text_vars() -> Vec<(&'static str, String)> {
         (
             "timeline_hit_share_gate",
             format!(
-                "Each line starts in the first year whose {timeline_window} years around it hold {} of its hit papers.",
-                decimal(TIMELINE.hit_evidence)
+                "Each line starts in the first year whose {timeline_window} years around it hold {hit_evidence} of its hit papers."
             ),
         ),
         (
