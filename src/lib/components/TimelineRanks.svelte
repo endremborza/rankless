@@ -20,8 +20,8 @@
 	// or, where the series carries them, among every entity of `cohortOf`, on an axis over the ranks
 	// shown, a row at most for each line. The lines a line view draws keep their colours, the rest
 	// are muted. In a `TimelinePlot` that names them (a cohort's names after their last ranks) under
-	// a caption saying whom they rank among; a readout states the values ranked only where `values`
-	// holds.
+	// a caption saying whom they rank among; a readout states the values ranked only where
+	// `showValues` holds.
 	export let series: TimelineSeries;
 	export let ranks: (number | null)[][];
 	export let slots: Map<string, number>;
@@ -31,7 +31,7 @@
 	export let format: (v: number) => string;
 	export let cohortOf: string;
 	export let compact: boolean;
-	export let values: boolean;
+	export let showValues: boolean;
 
 	const ROW_PX = TEXT_PX * 1.9;
 	// The least room between years that still gets a dot per year.
@@ -111,7 +111,7 @@
 								entity: l.entity,
 								muted: l.muted,
 								rank: r,
-								value: values && v != null ? format(v) : undefined
+								value: showValues && v != null ? format(v) : undefined
 							}
 						];
 			})

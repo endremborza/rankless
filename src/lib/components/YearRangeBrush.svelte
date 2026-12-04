@@ -42,8 +42,8 @@
 	function down(e: PointerEvent) {
 		(e.currentTarget as Element).setPointerCapture(e.pointerId);
 		const { x, i } = at(e);
-		const zoomed = range[0] > 0 || range[1] < n - 1;
-		drag = { mode: brushMode(x, xLo, xHi, zoomed), anchor: i, start: range };
+		const partial = range[0] > 0 || range[1] < n - 1;
+		drag = { mode: brushMode(x, xLo, xHi, partial), anchor: i, start: range };
 	}
 
 	function move(e: PointerEvent) {
@@ -62,8 +62,8 @@
 
 	function key(e: KeyboardEvent) {
 		const [lo, hi] = range;
-		const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
-		if (step) mark(shifted(range, step));
+		const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+		if (by) mark(shifted(range, by));
 		else if (e.key === 'ArrowUp' && hi - lo - 2 >= SPAN) mark([lo + 1, hi - 1]);
 		else if (e.key === 'ArrowDown' && hi - lo + 2 <= maxSpan)
 			mark([Math.max(0, lo - 1), Math.min(n - 1, hi + 1)]);

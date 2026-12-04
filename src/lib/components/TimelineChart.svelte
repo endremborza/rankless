@@ -6,8 +6,7 @@
 	import { prettifyRoot } from '$lib/text-format-util';
 	import { TIMELINE, TIMELINE_PEERS_ID } from '$lib/wire/rankless_rs/timeline';
 	import {
-		drawn,
-		firstWithValue,
+		firstDrawn,
 		inView,
 		lineSlots,
 		rankHeights,
@@ -58,36 +57,29 @@
 	let width = 0;
 
 	$: reset(timeline);
-	$: metric = inView(timeline.metrics, picked, view);
+	$: series = inView(timeline.metrics, picked, view);
 	$: n = timeline.metrics[0].lines[0].values.length;
 	$: viewOptions = VIEWS.filter(([v]) => timeline.metrics.some((s) => s.views.includes(v)));
-	$: type = metric.value.type;
-	$: about = texts.get(metric.id);
+	$: type = series.value.type;
+	$: about = texts.get(series.id);
 	$: menu = seriesGroups(timeline.metrics.filter((s) => s.views.includes(view))).map(
 		([g, ss]) =>
 			[GROUP_LABELS[g], ss.map((s) => [s.id, texts.get(s.id)?.label ?? s.id] as const)] as const
 	);
 	$: compact = isCompact(width);
 	// A line keeps its colour across the series that show the entity, and the fields across theirs.
-	$: slots = lineSlots(timeline.metrics.filter((s) => s.own === metric.own));
-	$: rootType = metric.lines[0].rootType as tt.RootType;
+	$: slots = lineSlots(timeline.metrics.filter((s) => s.own === series.own));
+	$: rootType = series.lines[0].rootType as tt.RootType;
 	$: cohortOf =
-		metric.rankScope === 'country'
+		series.rankScope === 'country'
 			? `${prettifyRoot(rootType)} in ${timeline.country}`
 			: prettifyRoot(rootType);
 	// A rank view's plot width before it is drawn: the real one follows from the years it opens on,
 	// which follow from this.
 	$: rankPlotW = width * (1 - LABEL_SHARE);
 	$: maxSpan = view === 'ranks' ? rankYears(rankPlotW) - 1 : n - 1;
-	$: ranks = view === 'ranks' ? seriesRanks(metric) : null;
-	$: first = ranks
-		? firstWithValue(ranks, 0, n - 1, (r) => r != null)
-		: firstWithValue(
-				metric.lines.slice(0, metric.shown).map((l) => l.values),
-				0,
-				n - 1,
-				(v) => drawn(type, v ?? null)
-			);
+	$: ranks = view === 'ranks' ? seriesRanks(series) : null;
+	$: first = firstDrawn(series, ranks, 0, n - 1);
 	$: opensAt = Math.min(Math.max(first, TIMELINE.openYear - timeline.startYear), n - 1);
 	$: home = ranks ? rankWindow(n, rankPlotW, first) : ([opensAt, n - 1] as [number, number]);
 	$: zoom = zooms[view];
@@ -95,7 +87,7 @@
 	$: range = zoomed ?? home;
 	$: [lo, hi] = range;
 	$: format = (v: number) => formatValue(type, v);
-	$: overview = ranks ? rankHeights(ranks[0]) : valueHeights(type, metric.lines[0].values);
+	$: overview = ranks ? rankHeights(ranks[0]) : valueHeights(type, series.lines[0].values);
 
 	function reset(t: TimelineResp) {
 		picked = t.metrics[0].id;
@@ -109,11 +101,11 @@
 		{#if timeline.metrics.length > 1}
 			<Picker
 				groups={menu}
-				bind:value={() => metric.id, (id) => (picked = id)}
+				bind:value={() => series.id, (id) => (picked = id)}
 				label="What the timeline shows"
 			/>
 		{:else}
-			{about?.label ?? metric.id}
+			{about?.label ?? series.id}
 		{/if}
 	</h2>
 	{#if viewOptions.length > 1}
@@ -124,7 +116,7 @@
 <div class="chart" bind:clientWidth={width}>
 	{#if ranks}
 		<TimelineRanks
-			series={metric}
+			{series}
 			{ranks}
 			{slots}
 			{lo}
@@ -133,18 +125,10 @@
 			{format}
 			{cohortOf}
 			{compact}
-			values={metric.views.includes('lines')}
+			showValues={series.views.includes('lines')}
 		/>
 	{:else}
-		<TimelineLines
-			series={metric}
-			{slots}
-			{lo}
-			{hi}
-			startYear={timeline.startYear}
-			{format}
-			{compact}
-		/>
+		<TimelineLines {series} {slots} {lo} {hi} startYear={timeline.startYear} {format} {compact} />
 	{/if}
 </div>
 
@@ -175,7 +159,7 @@
 		<summary>How this is measured</summary>
 		<p>{about.meaning}</p>
 		{#if about.rationale}<p>{about.rationale}</p>{/if}
-		{#if peersText && metric.own}<p>{peersText.meaning}</p>{/if}
+		{#if peersText && series.own}<p>{peersText.meaning}</p>{/if}
 	</details>
 {/if}
 

@@ -77,14 +77,14 @@ export function axisLabel(type: ValueType['type'], t: number): string {
 
 export type BrushMode = 'new' | 'move' | 'lo' | 'hi';
 
-// What a press at `x` does to the brush's mark from `xLo` to `xHi`: stretch an edge, move the mark,
-// or start a new one. Inside the mark an edge's zone stops short of its middle, so a narrow mark
-// keeps a middle to move it by.
-export function brushMode(x: number, xLo: number, xHi: number, zoomed: boolean): BrushMode {
+// What a press at `x` does to the brush's mark from `xLo` to `xHi`: stretch an edge, move a mark
+// narrower than the strip (`partial`), or start a new one. Inside the mark an edge's zone stops
+// short of its middle, so a narrow mark keeps a middle to move it by.
+export function brushMode(x: number, xLo: number, xHi: number, partial: boolean): BrushMode {
 	const inner = Math.min(BRUSH_EDGE_PX, (xHi - xLo) / 4);
 	if (x >= xLo - BRUSH_EDGE_PX && x <= xLo + inner) return 'lo';
 	if (x >= xHi - inner && x <= xHi + BRUSH_EDGE_PX) return 'hi';
-	return zoomed && x > xLo && x < xHi ? 'move' : 'new';
+	return partial && x > xLo && x < xHi ? 'move' : 'new';
 }
 
 // Whether a value has a place on the axis: a multiple's log scale has none for 0.
