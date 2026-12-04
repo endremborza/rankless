@@ -43,7 +43,6 @@
 						(bd) =>
 							[bd, semOptioned(semantify(bd, rootType, selectedBreakdowns, index), bd)] as const
 					)}
-					--picker-bg="#ffffff70"
 				/>
 			{:else}
 				<span>{sentence}</span>
@@ -88,6 +87,7 @@
 		align-items: center;
 		margin-left: var(--d2-shift);
 		transform: translateX(-50%);
+		--picker-bg: #ffffff70;
 	}
 
 	.sel-cover > :global(*) {
@@ -97,6 +97,6 @@
 
 	.sel-cover > span {
 		padding: 8px;
-		background: #ffffff70;
+		background: var(--picker-bg);
 	}
 </style>
