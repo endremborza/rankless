@@ -6,6 +6,7 @@
 	import * as tf from '$lib/tree-functions';
 	import { createTreeLoader } from '$lib/utils/tree-loader';
 	import PathLevelInfoBox from './PathLevelInfoBox.svelte';
+	import Picker from './Picker.svelte';
 
 	export let l1Type: tt.EntityType;
 	export let flatOut: tt.LevelT;
@@ -89,25 +90,17 @@
 		<h3>{titlePrefix} {titleSuffix} {@html rootName}</h3>
 		<div class="control-block">
 			{#if Object.keys(levelOptions).length > 1}
-				<select
+				<Picker
 					bind:value={selectedBreakdowns[0]}
-					class="sel-base"
-					aria-label="Breakdown selection"
-				>
-					{#each Object.keys(levelOptions) as bd, __i (__i)}
-						<option value={bd}>
-							{semantifyer(conf.rootType, bd)}
-						</option>
-					{/each}
-				</select>
+					label="Breakdown selection"
+					options={Object.keys(levelOptions).map(
+						(bd) => [bd, semantifyer(conf.rootType, bd)] as const
+					)}
+				/>
 			{/if}
 			{#if tf.hasYearFilter(conf.rootType)}
 				Since
-				<select bind:value={year} aria-label="Since year"
-					>{#each TREE_SPECS.yearBreaks as y, __i (__i)}
-						<option>{y}</option>
-					{/each}
-				</select>
+				<Picker bind:value={year} label="Since year" options={tf.SINCE_YEARS} />
 			{/if}
 			<input type="checkbox" bind:checked={isSpec} /> Specialization
 		</div>
@@ -148,6 +141,7 @@
 		flex-wrap: wrap;
 		gap: var(--unified-padding);
 		justify-content: center;
+		align-items: center;
 		width: 100%;
 		margin-bottom: var(--unified-padding);
 	}

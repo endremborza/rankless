@@ -2,6 +2,7 @@
 	import { semantify, semOptioned } from '$lib/text-format-util';
 	import type { LevelOutSpec, OMap, RootType } from '$lib/tree-types';
 	import { fade } from 'svelte/transition';
+	import Picker from './Picker.svelte';
 
 	export let levelSpec: LevelOutSpec;
 	export let index: number;
@@ -13,6 +14,10 @@
 	export let dBasedStyle: (d1: OMap<number>, d2: OMap<number>, d3: OMap<number>) => string;
 
 	$: canSelect = levelSpec.levelOptions.length > 1 && allowControls;
+	// Only a shown level has a breakdown to name.
+	$: sentence = levelSpec.isVisible
+		? semantify(selectedBreakdowns[index], rootType, selectedBreakdowns, index).split('<')[0]
+		: '';
 </script>
 
 {#if levelSpec.isVisible}
@@ -28,25 +33,22 @@
 			{}
 		)}
 	>
-		<div class="sel-cover {canSelect ? 'sel-clicky' : ''}" style="--d2-shift: {d2OffsetCenter}%">
-			<span>
-				{semantify(selectedBreakdowns[index], rootType, selectedBreakdowns, index).split('<')[0]}
-			</span>
+		<div class="sel-cover" style="--d2-shift: {d2OffsetCenter}%">
+			{#if canSelect}
+				<Picker
+					bind:value={selectedBreakdowns[index]}
+					label="Breakdown selection"
+					face={sentence}
+					options={levelSpec.levelOptions.map(
+						(bd) =>
+							[bd, semOptioned(semantify(bd, rootType, selectedBreakdowns, index), bd)] as const
+					)}
+					--picker-bg="#ffffff70"
+				/>
+			{:else}
+				<span>{sentence}</span>
+			{/if}
 		</div>
-		{#if canSelect}
-			<select
-				bind:value={selectedBreakdowns[index]}
-				class="sel-base"
-				style="opacity: 0"
-				aria-label="Breakdown selection"
-			>
-				{#each levelSpec.levelOptions as bd, __i (__i)}
-					<option value={bd}>
-						{semOptioned(semantify(bd, rootType, selectedBreakdowns, index), bd)}
-					</option>
-				{/each}
-			</select>
-		{/if}
 		<div class="bg filler"></div>
 	</div>
 {/if}
@@ -54,17 +56,6 @@
 <style>
 	span {
 		text-align: center;
-	}
-
-	option {
-		font-size: min(1.5rem, 3.5vw);
-		text-align: center;
-	}
-
-	select {
-		cursor: pointer;
-		-webkit-appearance: menulist-button;
-		appearance: menulist-button;
 	}
 
 	.sentenceline {
@@ -91,13 +82,6 @@
 		z-index: -1;
 	}
 
-	.sel-base {
-		position: absolute;
-		top: 0px;
-		height: 100%;
-		width: 100%;
-	}
-
 	.sel-cover {
 		display: flex;
 		justify-content: center;
@@ -106,19 +90,13 @@
 		transform: translateX(-50%);
 	}
 
-	.sel-clicky > span::after {
-		content: ' \25BD';
+	.sel-cover > :global(*) {
+		backdrop-filter: blur(10px);
+		-webkit-backdrop-filter: blur(10px);
 	}
 
 	.sel-cover > span {
 		padding: 8px;
 		background: #ffffff70;
-		backdrop-filter: blur(10px);
-		-webkit-backdrop-filter: blur(10px);
-	}
-
-	.sel-clicky > span {
-		border: 1px solid var(--color-theme-darkblue);
-		color: var(--color-theme-darkblue);
 	}
 </style>

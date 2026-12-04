@@ -236,7 +236,7 @@ the only viz dependency).
 
 | File | Role |
 | --- | --- |
-| `lib/tree-functions.ts` | Tree traversal/flattening/filtering; `getDefaultBreakdowns()`, `getBreakdownOptions()`; `getDefaultYear(rt)`, the year a root type's tree opens on, one of `TREE_SPECS.yearBreaks`: the first, which keeps the whole record, or a recent one for countries and subfields |
+| `lib/tree-functions.ts` | Tree traversal/flattening/filtering; `getDefaultBreakdowns()`, `getBreakdownOptions()`; `getDefaultYear(rt)`, the year a root type's tree opens on, one of `TREE_SPECS.yearBreaks`: the first, which keeps the whole record, or a recent one for countries and subfields; `SINCE_YEARS`, the year breaks as a since picker's options |
 | `lib/tree-events.ts` | Click/hover/selection handlers |
 | `lib/visual-util.ts` | `rescale()`, `getSankeyPath()`, `pinRange()` |
 | `lib/metric-calculation.ts` | `getSpecMetricObject`: a tree node's specialization, its rate against the served `specBaseline` |
@@ -309,7 +309,8 @@ the only viz dependency).
 | `GameMap.svelte` | Reveal map for the nearest cards: the prompt institution (labelled) and its options on the country-paths asset, zoomed to the points with a floor so a cluster of campuses stays apart (Robinson projection from `map-projection.json`, fit by `pyscripts/calibrate_map.py`), strokes, markers and type sized against the frame, labels placed beside their marker on the side with room and stepped apart, dashed ties and the nearest highlighted |
 | `TileTreeMap.svelte` | Treemap view |
 | `PaperRainbow.svelte` | Hit-paper citation area chart with scrollable list |
-| `ViewToggle.svelte` | A section's switch between its views (the co-author network and timeline, the hit papers' timeline and breakdown, the impact breakdown and highlights, a timeline's metrics), bound to the section's view value |
+| `ViewToggle.svelte` | A section's switch between its views (the co-author network and timeline, the hit papers' timeline and breakdown, the impact breakdown and highlights, a timeline's lines and ranks), bound to the section's view value |
+| `Picker.svelte` | Every dropdown of an entity page (the timeline's series, the tree's breakdown bars and since year, the flat views' breakdown and since year): the chosen option framed in the theme's control colour with a down arrow kept on its last word, its text centred between the capitals' top and the baseline (`text-box`), wrapped lines balanced and centred, the native `<select>` laid unseen over it; options flat or in headed `groups`, a `face` text in place of the option's, `--picker-bg` to fill the face |
 | `HitPaperBreakdown.svelte` | Lazy citation breakdown for a single hit paper |
 | `ImpactHighlights.svelte` | The highlights tab of an author page's Impact section, from `/impact-highlights`: a two-row graph of the citing papers in pick order (a page of as many as fit one line, paged with ‹ ›) over the author's papers they cite (`citedLayer` ordered by `byCiterOrder`), which sit on a band of their own, joined by curves measured from the cards; hovering a card lights its links; the one-line note that only independent citations count |
 | `HighlightCard.svelte`, `HighlightMark.svelte` | A paper card of the highlights (title linked to its hit page or DOI, year, journal, citations, the named people and the badged institutions) and one piece of it, coloured by its kind when it is what makes the paper notable, the reason in its hover title |
@@ -327,7 +328,7 @@ the only viz dependency).
 | `DominatedTopics.svelte` | "Topic Leadership" list (entity's dominated topics) |
 | `WorkElem.svelte`, `SearchResults.svelte` | Single paper / search autocomplete |
 | `ScrollyGraph.svelte` / `ScrollySank.svelte` / `TimelineViz.svelte` | Scrollytelling + timeline viz |
-| `PathLevelInfoBox.svelte` / `MidpathBar.svelte` | Path UI |
+| `PathLevelInfoBox.svelte` / `MidpathBar.svelte` | Path UI (a level's breakdown sentence as a `Picker`) |
 | `MetricPicker.svelte` | Browse-table metric picker, used for the ranking and for page-local columns: a metric and the argument its parameter takes (through `ParamInputs`), handed over as a call; applied at once when parameter-free, with the button otherwise |
 | `ParamInputs.svelte` | The inputs of a metric's parameter — a field, a country, a year window — bound to the call's arguments, the year inputs bounded by the served yearly counts and each other (`:invalid` marks a year outside them); shared by the picker and the clause builder |
 | `ClauseBuilder.svelte` | Browse-table narrowing: a metric call, an operator its value type allows and an operand (a number, a country, a typed name) make one clause of the `where` conjunction, each a chip; any other expression shape is edited as text and applied whole |

@@ -225,6 +225,9 @@ export function getDefaultYear(rt: tt.RootType): number {
 	return TREE_SPECS.yearBreaks[RECENT_YEAR_BREAK];
 }
 
+// The year breaks a tree's "since" picker offers.
+export const SINCE_YEARS = TREE_SPECS.yearBreaks.map((y) => [y, String(y)] as const);
+
 export function hasYearFilter(rt: tt.RootType): boolean {
 	return rt !== 'hit-papers';
 }

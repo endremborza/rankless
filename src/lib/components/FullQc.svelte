@@ -12,6 +12,7 @@
 	import NumberSlider from '$lib/components/NumberSlider.svelte';
 	import MidpathBar from '$lib/components/MidpathBar.svelte';
 	import HeadControl from './HeadControl.svelte';
+	import Picker from './Picker.svelte';
 	import { onMount } from 'svelte';
 	import { replaceState } from '$app/navigation';
 	import { debounce } from '$lib/util';
@@ -385,11 +386,7 @@
 					{/if}
 					{#if tf.hasYearFilter(conf.rootType)}
 						<HeadControl interactText={false} checked={false} text="since" tip={sinceTip}>
-							<select bind:value={conf.year} aria-label="Since year"
-								>{#each TREE_SPECS.yearBreaks as y, __i (__i)}
-									<option>{y}</option>
-								{/each}
-							</select>
+							<Picker bind:value={conf.year} label="Since year" options={tf.SINCE_YEARS} />
 						</HeadControl>
 					{/if}
 				</div>
