@@ -1,9 +1,9 @@
 import { test as base, expect } from '@playwright/test';
-import { coverageOptions } from './options';
+import { COVERAGE_DIR, coverageOptions } from './options';
 
-// COVERAGE is set by the `test:e2e:cov` script. When unset this fixture is a
-// no-op, so the same specs run unchanged under the default playwright.config.ts.
-const COLLECT = !!process.env.COVERAGE;
+// Collects only when COVERAGE names a report directory (`make mega_test_with_coverage`); otherwise a
+// no-op, so the same specs run unchanged everywhere else.
+const COLLECT = !!COVERAGE_DIR;
 
 export const test = base.extend<{ collectCoverage: void }>({
 	collectCoverage: [

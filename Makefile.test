@@ -3,14 +3,14 @@
 # default goal.
 #
 #   Suites      test (= test-rs + test-js), test-rs, test-js, test-ledger, big-test,
-#               test-dev-env; fixture-build writes the ledger gate's synthetic snapshot
-#   Coverage    coverage
+#               test-dev-env, mega_test; fixture-build writes the ledger gate's synthetic snapshot
+#   Coverage    coverage (unit), mega_test_with_coverage (integration)
 #   Profiling   profile, heaptrack — built with the `profiling` Cargo profile
 #               (release opt + debug symbols, LTO off; [profile.profiling] in
 #               Cargo.toml), so their binaries land under target/profiling/
 #   Cleanup     clean-profile
 
-.PHONY: test test-rs test-js test-ledger fixture-build big-test test-dev-env mega_test coverage profile heaptrack clean-profile
+.PHONY: test test-rs test-js test-ledger fixture-build big-test test-dev-env mega_test mega_test_with_coverage coverage profile heaptrack clean-profile
 
 # --- Suites -------------------------------------------------------------------
 
@@ -83,23 +83,28 @@ test-dev-env:
 		-e NANO_ARTIFACT_SHA256="$(NANO_ARTIFACT_SHA256)" \
 		rankless-dev-test
 
-# Comprehensive end-to-end ledger integration test (pyscripts/mega_test.py): an
-# optional full rebuild, then a dev server + two-phase Playwright run that drives
-# user-ledger events through the pipeline (tests/ledger.spec.ts via
-# playwright.ledger.config.ts) and verifies they apply. Heavyweight — it shells
-# out to make complete/filter/restart-service, so it's kept out of `make test`.
+# The end-to-end integration test (pyscripts/mega_test.py): a full rebuild, a
+# two-phase Playwright run that drives user-ledger events through the pipeline
+# (tests/ledger.spec.ts via playwright.ledger.config.ts), the Playwright suite,
+# then the tree bench; each phase's time goes into docs/mega-test-last-run.md.
+# Heavyweight — it rebuilds the data root and restarts the backend, so it's kept
+# out of `make test`.
 mega_test:
 	uv run -m pyscripts.$@
 
+# The same run measuring what its Playwright phases execute instead of time: an
+# instrumented rankless-server and the browser's coverage, no tree bench; reports
+# under coverage-mega/, totals in docs/mega-test-coverage-last-run.md.
+mega_test_with_coverage:
+	uv run -m pyscripts.mega_test --coverage
+
 # --- Coverage -----------------------------------------------------------------
 
-# Run the JS unit + e2e suites with coverage, then open both reports in Firefox.
-# Tests are allowed to fail (the e2e suite needs a populated backend) — the
-# coverage reports still generate from whatever ran, which is the point here.
+# The JS unit suite with coverage, then its report in Firefox. Integration
+# coverage is mega_test_with_coverage's.
 coverage:
-	bun run test:unit:cov || true
-	bun run test:e2e:cov || true
-	nohup firefox "$(CURDIR)/coverage/index.html" "$(CURDIR)/coverage-e2e/index.html" >/dev/null 2>&1 &
+	bun run test:unit:cov
+	nohup firefox "$(CURDIR)/coverage/index.html" >/dev/null 2>&1 &
 
 # --- Profiling ----------------------------------------------------------------
 

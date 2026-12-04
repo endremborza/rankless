@@ -2,6 +2,7 @@
 
 import os
 import re
+import signal
 import socket
 import subprocess
 import time
@@ -152,10 +153,11 @@ class ServerProcess:
             dead_check=lambda: self._proc is not None and self._proc.poll() is None,
         )
 
-    def stop(self) -> str:
-        """Kill server, close log; return log text."""
+    def stop(self, sig: signal.Signals = signal.SIGKILL) -> str:
+        """Stop the server with `sig`, close log; return log text. SIGINT shuts it
+        down gracefully, which an instrumented binary needs to write its profile."""
         if self._proc:
-            self._proc.kill()
+            self._proc.send_signal(sig)
             self._proc.wait()
             self._proc = None
         if self._log_handle:

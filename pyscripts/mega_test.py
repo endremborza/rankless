@@ -1,4 +1,4 @@
-"""End-to-end ledger integration test, riding the real release path.
+"""End-to-end integration test, riding the real release path.
 
 Flow
 ────
@@ -12,43 +12,100 @@ Flow
    stamp → restart), wait for backend.
 5. Playwright post-pipeline: verify applied events (incl. the claim) + the
    pinned owner's restored oeuvre on the author page.
-6. Tree bench (`pyscripts/tree_bench.py`): every warm tree of the rebuilt root,
+6. The Playwright suite (`playwright.config.ts`: every spec but the ledger's,
+   on its own production build against a scratch user DB).
+7. Tree bench (`pyscripts/tree_bench.py`): every warm tree of the rebuilt root,
    built cold one at a time by a trees-only backend, into logs/tree-bench/; the
    run is what `tree-bench compare` holds against another build's.
 
-Records the outcome (timestamp, result, duration, bench summary) to
-docs/mega-test-last-run.md on every run, pass or fail.
+A failed Playwright phase is recorded and the run goes on; any other failure
+stops it. Each phase's wall time goes into docs/mega-test-last-run.md on every
+run, pass or fail.
+
+With --coverage the run measures coverage instead of time: the Playwright
+phases run against an instrumented `rankless-server` (built into its own
+target dir before each start against the data of that moment, run here in
+place of the backend unit) and collect the browser's coverage; step 7 is skipped, and the record goes to
+docs/mega-test-coverage-last-run.md with the reports under coverage-mega/.
 
 Usage
 ─────
-    uv run -m pyscripts.mega_test
+    uv run -m pyscripts.mega_test [--coverage]
 """
 
+import argparse
 import json
 import os
+import shutil
 import signal
 import socket
 import subprocess
 import sys
 import time
 import urllib.request
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager, nullcontext
+from dataclasses import dataclass, field
 from datetime import datetime
+from functools import cache
 from pathlib import Path
 
 from wire.rankless_rs.user_ledger import FORCED_WORKS
 
-from . import paths, tree_bench
+from . import paths, services, tree_bench
 from .deploy import be_service_name
 from .dev._common import FRONTEND_PORT, TEST_ORCID
-from .server_ops import DEFAULT_BE_ADDR, DEFAULT_BINARY
+from .server_ops import DEFAULT_BE_ADDR, DEFAULT_BINARY, ServerConfig, ServerProcess
 
 BASE_URL = f"http://localhost:{FRONTEND_PORT}"
 BE_URL = f"{DEFAULT_BE_ADDR}/v1"
 REPO_ROOT = Path(__file__).parent.parent
 LOG_DIR = REPO_ROOT / "logs"
 DEV_SERVER_LOG = LOG_DIR / "dev-server.log"
+LEDGER_CONFIG = "playwright.ledger.config.ts"
 RUN_RECORD = REPO_ROOT / "docs" / "mega-test-last-run.md"
+COVERAGE_RECORD = REPO_ROOT / "docs" / "mega-test-coverage-last-run.md"
+
+COVERAGE_DIR = REPO_ROOT / "coverage-mega"
+SVELTE_COVERAGE = COVERAGE_DIR / "svelte"
+RUST_COVERAGE = COVERAGE_DIR / "rust"
+PROFRAW_DIR = RUST_COVERAGE / "profraw"
+COVERAGE_TARGET = REPO_ROOT / "target" / "instrumented"
+# Release optimisation without LTO, so the instrumented build stays quick to link.
+COVERAGE_PROFILE = "profiling"
+COVERAGE_BACKEND_LOG = LOG_DIR / "mega-coverage-backend.log"
+# Dependencies, the standard library and the generated dmove entities.
+IGNORED_SOURCES = r"/\.cargo/|/\.rustup/|^/rustc/|/src/gen/"
+
+
+@dataclass
+class Run:
+    phases: list[tuple[str, float]] = field(default_factory=list)
+    failures: list[str] = field(default_factory=list)
+
+    @contextmanager
+    def phase(self, name: str) -> Iterator[None]:
+        start = time.monotonic()
+        try:
+            yield
+        finally:
+            elapsed = time.monotonic() - start
+            self.phases.append((name, elapsed))
+            print(f"\n[{name}] {_fmt_duration(elapsed)}", flush=True)
+
+    def playwright(self, name: str, args: list[str], env: dict[str, str]) -> None:
+        with self.phase(name):
+            cmd = ["npx", "playwright", "test", *args, "--reporter", "line"]
+            print(f"\n>>> {' '.join(cmd)}", flush=True)
+            rc = subprocess.run(
+                cmd, cwd=REPO_ROOT, env={**os.environ, **env}
+            ).returncode
+        if rc != 0:
+            self.failures.append(f"{name} exited {rc}")
+            print(f"\n[FAIL] {name} exited {rc}", flush=True)
+
+    def timings(self) -> str:
+        return " · ".join(f"{n} {_fmt_duration(s)}" for n, s in self.phases)
 
 
 def _run(
@@ -161,24 +218,8 @@ def _wait_backend(timeout: int = 180) -> None:
     print("Backend ready.", flush=True)
 
 
-def _run_playwright(grep: str, *, env: dict[str, str] | None = None) -> int:
-    cmd = [
-        "npx",
-        "playwright",
-        "test",
-        "--config",
-        "playwright.ledger.config.ts",
-        "--grep",
-        grep,
-        "--reporter",
-        "line",
-    ]
-    e = {**os.environ, "BASE_URL": BASE_URL, "BE_URL": BE_URL}
-    if env:
-        e.update(env)
-    print(f"\n>>> playwright {grep}", flush=True)
-    result = subprocess.run(cmd, cwd=REPO_ROOT, env=e)
-    return result.returncode
+def _ledger_args(grep: str) -> list[str]:
+    return ["--config", LEDGER_CONFIG, "--grep", grep]
 
 
 def _refresh_data(*flags: str) -> None:
@@ -239,58 +280,185 @@ def _bench_trees() -> str:
     )
 
 
+def _build_instrumented_server() -> None:
+    # --config appends to the rustflags .cargo/config.toml sets, where RUSTFLAGS would replace them;
+    # an explicit --target keeps them off build scripts and proc macros, which run at build time.
+    _run(
+        [
+            "cargo",
+            "build",
+            "-p",
+            "rankless-server",
+            "--profile",
+            COVERAGE_PROFILE,
+            "--target",
+            _rustc("host-tuple"),
+            "--config",
+            'build.rustflags=["-C", "instrument-coverage"]',
+        ],
+        env={**os.environ, "CARGO_TARGET_DIR": str(COVERAGE_TARGET)},
+    )
+
+
+@contextmanager
+def _instrumented_backend(run: Run) -> Iterator[None]:
+    """The instrumented server in the backend unit's place; SIGINT lets it write
+    its profile, and the unit is back up afterwards. Built afresh each time, since
+    the entity sizes in `gen/` are compiled in and a refresh changes them; each
+    build is kept, as its profile maps only onto it."""
+    with run.phase("instrumented build"):
+        _build_instrumented_server()
+        build = RUST_COVERAGE / f"{DEFAULT_BINARY.name}-{len(_instrumented_builds())}"
+        target = COVERAGE_TARGET / _rustc("host-tuple") / COVERAGE_PROFILE
+        shutil.copy2(target / DEFAULT_BINARY.name, build)
+    services.systemctl("stop", services.BACKEND_UNIT)
+    server = ServerProcess(
+        ServerConfig(
+            data_root=Path(os.environ["OA_ROOT"]),
+            binary=build,
+            env={"LLVM_PROFILE_FILE": str(PROFRAW_DIR / "server-%p-%m.profraw")},
+        )
+    )
+    server.start(COVERAGE_BACKEND_LOG)
+    try:
+        server.wait_ready()
+        yield
+    finally:
+        server.stop(signal.SIGINT)
+        services.systemctl("start", services.BACKEND_UNIT)
+
+
+def _instrumented_builds() -> list[Path]:
+    return sorted(RUST_COVERAGE.glob(f"{DEFAULT_BINARY.name}-*"))
+
+
+@cache
+def _rustc(what: str) -> str:
+    return subprocess.check_output(
+        ["rustc", "--print", what], text=True, cwd=REPO_ROOT
+    ).strip()
+
+
+def _llvm_tool(name: str) -> str:
+    """A tool of the toolchain's llvm-tools component."""
+    sysroot, host = _rustc("sysroot"), _rustc("host-tuple")
+    return str(Path(sysroot) / "lib" / "rustlib" / host / "bin" / name)
+
+
+def _rust_report() -> str:
+    """HTML under coverage-mega/rust/html; returns the line coverage, per crate."""
+    profdata = RUST_COVERAGE / "server.profdata"
+    profraws = sorted(str(p) for p in PROFRAW_DIR.glob("*.profraw"))
+    assert profraws, f"the instrumented server wrote no profile into {PROFRAW_DIR}"
+    _run(
+        [
+            _llvm_tool("llvm-profdata"),
+            "merge",
+            "-sparse",
+            *profraws,
+            "-o",
+            str(profdata),
+        ]
+    )
+    cov = _llvm_tool("llvm-cov")
+    first, *rest = _instrumented_builds()
+    common = [
+        str(first),
+        *(f"-object={b}" for b in rest),
+        f"-instr-profile={profdata}",
+        f"-ignore-filename-regex={IGNORED_SOURCES}",
+    ]
+    _run(
+        [cov, "show", *common, "-format=html", f"-output-dir={RUST_COVERAGE / 'html'}"]
+    )
+    export = json.loads(
+        subprocess.check_output([cov, "export", *common, "-summary-only"], text=True)
+    )["data"][0]
+    crates: dict[str, tuple[int, int]] = {}
+    for f in export["files"]:
+        crate = Path(f["filename"]).resolve().relative_to(REPO_ROOT.resolve()).parts[0]
+        covered, count = crates.get(crate, (0, 0))
+        lines = f["summary"]["lines"]
+        crates[crate] = (covered + lines["covered"], count + lines["count"])
+    total = export["totals"]["lines"]
+    per_crate = ", ".join(
+        f"{c} {cov / n:.1%}" for c, (cov, n) in sorted(crates.items()) if n
+    )
+    return f"{total['percent']:.1f}% of {total['count']:,} lines ({per_crate})"
+
+
+def _svelte_report(env: dict[str, str]) -> str:
+    """HTML under coverage-mega/svelte; returns its totals."""
+    _run(["bun", "tests/coverage/report.ts"], env={**os.environ, **env})
+    summary = json.loads((SVELTE_COVERAGE / "summary.json").read_text())
+    kinds = ("lines", "functions", "branches")
+    return (
+        ", ".join(f"{k} {summary[k]['pct']}%" for k in kinds) + " (browser-side code)"
+    )
+
+
 def _fmt_duration(elapsed: float) -> str:
     minutes, seconds = divmod(int(elapsed), 60)
     return f"{minutes}m {seconds}s" if minutes else f"{seconds}s"
 
 
-def _write_run_record(outcome: str, detail: str, elapsed: float, bench: str) -> None:
+def _write_record(path: Path, title: str, fields: dict[str, str]) -> None:
     stamp = datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S %Z")
-    RUN_RECORD.write_text(
-        "# Mega-test — last run\n\n"
-        f"- **When:** {stamp}\n"
-        f"- **Result:** {outcome}\n"
-        f"- **Duration:** {_fmt_duration(elapsed)}\n"
-        f"- **Detail:** {detail}\n"
-        f"- **Tree bench:** {bench}\n"
-    )
-    print(f"Run record written to {RUN_RECORD}", flush=True)
+    body = "".join(f"- **{k}:** {v}\n" for k, v in {"When": stamp, **fields}.items())
+    path.write_text(f"# {title}\n\n{body}")
+    print(f"Run record written to {path}", flush=True)
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--coverage", action="store_true", help="measure coverage, not time"
+    )
+    coverage = parser.parse_args().coverage
+
     start_time = time.monotonic()
-    outcome, detail, bench = "FAILED", "did not complete", "not run"
+    run = Run()
+    outcome, detail = "FAILED", "did not complete"
+    results: dict[str, str] = {}
+    env = {"COVERAGE": str(SVELTE_COVERAGE)} if coverage else {}
+    backend = (lambda: _instrumented_backend(run)) if coverage else nullcontext
     dev_server: "subprocess.Popen | None" = None
     try:
-        _run(["make", "nuke"])
-        _refresh_data("--from-snapshot", "--no-db-pull")
-        _wait_backend()
+        with run.phase("rebuild"):
+            _run(["make", "nuke"])
+            _refresh_data("--from-snapshot", "--no-db-pull")
+            _wait_backend()
+        if coverage:
+            shutil.rmtree(COVERAGE_DIR, ignore_errors=True)
+            PROFRAW_DIR.mkdir(parents=True)
 
         dev_server = _start_dev_server()
+        with backend():
+            run.playwright("ledger pre", _ledger_args("pre-pipeline"), env)
 
-        rc = _run_playwright("pre-pipeline")
-        if rc != 0:
-            detail = f"pre-pipeline playwright exited {rc}"
-            raise SystemExit(f"\n[FAIL] {detail}")
+        with run.phase("refresh"):
+            _refresh_data("--no-db-pull")
+            _wait_backend()
+            _assert_release_record()
 
-        _refresh_data("--no-db-pull")
-        _wait_backend()
-        _assert_release_record()
+        with backend():
+            run.playwright("ledger post", _ledger_args("post-pipeline"), env)
+            run.playwright("suite", [], env)
 
-        rc = _run_playwright("post-pipeline")
-        if rc != 0:
-            detail = f"post-pipeline playwright exited {rc}"
-            raise SystemExit(f"\n[FAIL] {detail}")
-
-        bench = _bench_trees()
-        outcome = "PASSED"
-        detail = (
-            "pre-pipeline, pipeline rebuild, post-pipeline and tree bench all green"
-        )
-        print("\n[OK] mega-test passed.", flush=True)
+        if coverage:
+            with run.phase("report"):
+                results["Rust"] = _rust_report()
+                results["Svelte"] = _svelte_report(env)
+        else:
+            with run.phase("tree bench"):
+                results["Tree bench"] = _bench_trees()
+        if run.failures:
+            detail = f"failed: {'; '.join(run.failures)}"
+        else:
+            outcome, detail = "PASSED", "every phase green"
+        print(f"\n[{outcome}] mega-test: {detail}", flush=True)
     except BaseException as e:
-        if detail == "did not complete":
-            detail = f"{type(e).__name__}: {e}".strip()
+        detail = f"{type(e).__name__}: {e}".strip()
         raise
     finally:
         elapsed = time.monotonic() - start_time
@@ -300,8 +468,22 @@ def main() -> None:
                 dev_server.wait(timeout=10)
             except subprocess.TimeoutExpired:
                 dev_server.kill()
-        _write_run_record(outcome, detail, elapsed, bench)
+        _write_record(
+            COVERAGE_RECORD if coverage else RUN_RECORD,
+            "Mega-test with coverage — last run"
+            if coverage
+            else "Mega-test — last run",
+            {
+                "Result": outcome,
+                "Duration": _fmt_duration(elapsed),
+                "Phases": run.timings(),
+                "Detail": detail,
+                **results,
+            },
+        )
         print(f"\nTotal time: {_fmt_duration(elapsed)}", flush=True)
+    if run.failures:
+        sys.exit(1)
 
 
 if __name__ == "__main__":

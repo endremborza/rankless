@@ -147,7 +147,7 @@ uv run -m pyscripts tree-bench compare base cand
 
 `compare` joins two runs on (root type, semantic id, tid) and prints startup memory, the wall time and peak per tree-size bin (M cut_basis), seconds and GB per M cut_basis over the trees of at least 1M, and per-tree structural diffs (`tree_diff`: the share of shared nodes whose link and source counts are equal, link-count Pearson and relative error, missing nodes, top source agreement).
 
-The mega test (`pyscripts/mega_test.py`) ends with a trees-only `run` of the root it rebuilt and writes its summary into `docs/mega-test-last-run.md`; a baseline is a `run` of another build's binary on that build's root.
+The mega test (`pyscripts/mega_test.py`) ends with a trees-only `run` of the root it rebuilt and writes its summary, beside each phase's wall time, into `docs/mega-test-last-run.md`; a baseline is a `run` of another build's binary on that build's root.
 
 ### SQL / reference comparison
 

@@ -15,7 +15,7 @@ export default ts.config(
 			'.venv/',
 			'target/',
 			'coverage/',
-			'coverage-e2e/',
+			'coverage-mega/',
 			'src/lib/wire/'
 		]
 	},

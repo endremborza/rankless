@@ -11,7 +11,6 @@
 		"deploy": "echo www.rankless.org > build/CNAME && touch build/.nojekyll && gh-pages -d build -t true -b rankless-page -o rankless",
 		"alpha": "vite build && touch build/.nojekyll && gh-pages -d build -t true",
 		"test": "playwright test",
-		"test:e2e:cov": "COVERAGE=1 playwright test --config playwright.coverage.config.ts",
 		"test:unit": "vitest run",
 		"test:unit:cov": "vitest run --coverage",
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",

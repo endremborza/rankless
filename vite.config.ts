@@ -19,8 +19,8 @@ export default defineConfig({
 		},
 		// the only chunk above 500 kB is the lazy cytoscape vendor chunk (~566 kB)
 		chunkSizeWarningLimit: 600,
-		// Inline maps for the e2e coverage build so monocart can remap V8 coverage
-		// (browser + SSR) back to .svelte/.ts without fetching external .map files.
+		// Inline maps for the coverage build so monocart can remap the browser's V8
+		// coverage back to .svelte/.ts without fetching external .map files.
 		sourcemap: process.env.COVERAGE ? 'inline' : false
 	},
 	test: {

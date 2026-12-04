@@ -20,7 +20,7 @@ __pycache__
 /reports-v2
 /reports-alpha
 /coverage
-/coverage-e2e
+/coverage-mega
 *.profraw
 *.img
 *.json.gz
@@ -38,6 +38,7 @@ paper-gen/
 /prebuilt/
 nano-snapshot.tar.zst*
 docs/mega-test-last-run.md
+docs/mega-test-coverage-last-run.md
 docs/*.html
 data/mcp-objects/
 data/mcp-log/
