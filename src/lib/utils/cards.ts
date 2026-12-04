@@ -1,4 +1,4 @@
-import style from '../assets/data/card-style.json';
+import style from '../assets/data/card-style.json' with { type: 'json' };
 
 // Geometry, faces and text fitting shared by the share cards. A card is rendered server-side to a
 // standalone SVG and rasterized, so nothing in it can be measured or styled through CSS: every
