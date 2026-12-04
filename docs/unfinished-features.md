@@ -13,9 +13,8 @@ Two features ship in every build but are released by a constant: `GAME_FEATURE_O
 
 The **"★ originated <topic>"** flag _is_ live (shown in `PaperRainbow.svelte` for
 `paper.createdTopic`). The broader **topic-leadership listing** (an entity's dominated topics) is
-not: the component is uncommitted WIP and the data path is only partly wired.
+not: no component shows it, and the data path is only partly wired.
 
-- `src/lib/components/DominatedTopics.svelte` — **untracked** (never committed)
 - `DominatedTopic` type in `src/lib/tree-types.ts`
 - `TopicDominatorMarker` (`rankless_rs/src/common.rs`) + `rankless_rs/src/steps/derive_links3/topic_tags.rs`
 
