@@ -57,94 +57,6 @@ const SHOWN: usize = (LAST_SCORED_YEAR - START_YEAR) as usize + 1;
 // country's largest fields.
 const RECENT_FROM: usize = SHOWN - TIMELINE.peer_years;
 
-pub const TIMELINE_VS_EXPECTED_TEXTS: Texts = Texts {
-    id: "timeline_vs_expected",
-    label: VS_EXPECTED_TEXTS.label,
-    header: None,
-    meaning: "Citations received each year over what papers of the same fields and ages drew that year: 1× is typical. A year shows once its papers were expected to draw {timeline_evidence} citations.",
-    rationale: Some("Old papers count against what old papers still draw, so the line follows how the whole body of work is cited, not how much of it is new."),
-};
-
-pub const TIMELINE_HIT_RATE_TEXTS: Texts = Texts {
-    id: "timeline_hit_rate",
-    label: "Hit rate",
-    header: None,
-    meaning: "The share of each year's papers that became hit papers. A year shows once its papers were expected to yield {timeline_hit_evidence} hit papers at the pooled rate of its kind. {timeline_hits_settling}",
-    rationale: Some("Ranked, never plotted: the world's own hit rate falls over the latest years, which bends every line but leaves each year's order."),
-};
-
-pub const TIMELINE_PAPER_SHARE_TEXTS: Texts = Texts {
-    id: "timeline_paper_share",
-    label: "Share of the world's papers",
-    header: None,
-    meaning: "Papers published each year as a share of every indexed paper of that year. {timeline_uncited}",
-    rationale: None,
-};
-
-pub const TIMELINE_CITATION_SHARE_TEXTS: Texts = Texts {
-    id: "timeline_citation_share",
-    label: "Share of the world's citations",
-    header: None,
-    meaning: "Citations received each year as a share of every indexed citation made that year. {timeline_uncited}",
-    rationale: None,
-};
-
-pub const TIMELINE_HIT_SHARE_TEXTS: Texts = Texts {
-    id: "timeline_hit_share",
-    label: "Share of the world's hit papers",
-    header: None,
-    meaning: "Hit papers published each year as a share of every hit paper of that year. {timeline_hit_share_gate} {timeline_hits_settling}",
-    rationale: Some("Volume and standing in one line, read against every field's own bar."),
-};
-
-pub const TIMELINE_COUNTRY_PAPER_SHARE_TEXTS: Texts = Texts {
-    id: "timeline_country_paper_share",
-    label: "Share of its country's papers",
-    header: None,
-    meaning: "Papers published each year as a share of its country's. {timeline_uncited}",
-    rationale: None,
-};
-
-pub const TIMELINE_COUNTRY_CITATION_SHARE_TEXTS: Texts = Texts {
-    id: "timeline_country_citation_share",
-    label: "Share of its country's citations",
-    header: None,
-    meaning: "Citations received each year as a share of its country's. {timeline_uncited}",
-    rationale: None,
-};
-
-pub const TIMELINE_COUNTRY_HIT_SHARE_TEXTS: Texts = Texts {
-    id: "timeline_country_hit_share",
-    label: "Share of its country's hit papers",
-    header: None,
-    meaning: "Hit papers published each year as a share of its country's. {timeline_hit_share_gate} {timeline_hits_settling}",
-    rationale: None,
-};
-
-pub const TIMELINE_FIELD_SHARE_TEXTS: Texts = Texts {
-    id: "timeline_field_share",
-    label: "Its papers by field",
-    header: None,
-    meaning: "The share of its papers in each of its {timeline_fields} largest fields of the last {timeline_peer_years} finished years; a paper in several fields counts in each. {timeline_uncited}",
-    rationale: None,
-};
-
-pub const TIMELINE_FIELD_WORLD_SHARE_TEXTS: Texts = Texts {
-    id: "timeline_field_world_share",
-    label: "Its share of the world's papers by field",
-    header: None,
-    meaning: "Its papers in each of its {timeline_fields} largest fields as a share of the world's papers in that field. {timeline_uncited}",
-    rationale: None,
-};
-
-pub const TIMELINE_PEERS_TEXTS: Texts = Texts {
-    id: TIMELINE_PEERS_ID,
-    label: "Compared with",
-    header: None,
-    meaning: "Each year counts the {timeline_window} years around it. The comparisons ran closest in papers and hit papers over the last {timeline_peer_years} finished years: an institution's from its own country, a country's from its neighbours and region first (far smaller ones count less, and the largest countries compare among themselves), then {timeline_distant_peers} from elsewhere, a source's and a field's from their peers. Lines show the nearest {timeline_peers}, ranks {timeline_ranked_peers}, a country's at its rank among every country; an institution's citations vs. expected also shows its country. Lines open on {timeline_open_year} and reach back to {timeline_first_year}.",
-    rationale: None,
-};
-
 // Every timeline text, in the order the methodology lists them.
 pub const TIMELINE_TEXTS: [Texts; 11] = [
     TIMELINE_VS_EXPECTED_TEXTS,
@@ -159,6 +71,94 @@ pub const TIMELINE_TEXTS: [Texts; 11] = [
     TIMELINE_FIELD_WORLD_SHARE_TEXTS,
     TIMELINE_PEERS_TEXTS,
 ];
+
+const TIMELINE_VS_EXPECTED_TEXTS: Texts = Texts {
+    id: "timeline_vs_expected",
+    label: VS_EXPECTED_TEXTS.label,
+    header: None,
+    meaning: "Citations received each year over what papers of the same fields and ages drew that year: 1× is typical. A year shows once its papers were expected to draw {timeline_evidence} citations.",
+    rationale: Some("Old papers count against what old papers still draw, so the line follows how the whole body of work is cited, not how much of it is new."),
+};
+
+const TIMELINE_HIT_RATE_TEXTS: Texts = Texts {
+    id: "timeline_hit_rate",
+    label: "Hit rate",
+    header: None,
+    meaning: "The share of each year's papers that became hit papers. A year shows once its papers were expected to yield {timeline_hit_evidence} hit papers at the pooled rate of its kind. {timeline_hits_settling}",
+    rationale: Some("Ranked, never plotted: the world's own hit rate falls over the latest years, which bends every line but leaves each year's order."),
+};
+
+const TIMELINE_PAPER_SHARE_TEXTS: Texts = Texts {
+    id: "timeline_paper_share",
+    label: "Share of the world's papers",
+    header: None,
+    meaning: "Papers published each year as a share of every indexed paper of that year. {timeline_uncited}",
+    rationale: None,
+};
+
+const TIMELINE_CITATION_SHARE_TEXTS: Texts = Texts {
+    id: "timeline_citation_share",
+    label: "Share of the world's citations",
+    header: None,
+    meaning: "Citations received each year as a share of every indexed citation made that year. {timeline_uncited}",
+    rationale: None,
+};
+
+const TIMELINE_HIT_SHARE_TEXTS: Texts = Texts {
+    id: "timeline_hit_share",
+    label: "Share of the world's hit papers",
+    header: None,
+    meaning: "Hit papers published each year as a share of every hit paper of that year. {timeline_hit_share_gate} {timeline_hits_settling}",
+    rationale: Some("Volume and standing in one line, read against every field's own bar."),
+};
+
+const TIMELINE_COUNTRY_PAPER_SHARE_TEXTS: Texts = Texts {
+    id: "timeline_country_paper_share",
+    label: "Share of its country's papers",
+    header: None,
+    meaning: "Papers published each year as a share of its country's. {timeline_uncited}",
+    rationale: None,
+};
+
+const TIMELINE_COUNTRY_CITATION_SHARE_TEXTS: Texts = Texts {
+    id: "timeline_country_citation_share",
+    label: "Share of its country's citations",
+    header: None,
+    meaning: "Citations received each year as a share of its country's. {timeline_uncited}",
+    rationale: None,
+};
+
+const TIMELINE_COUNTRY_HIT_SHARE_TEXTS: Texts = Texts {
+    id: "timeline_country_hit_share",
+    label: "Share of its country's hit papers",
+    header: None,
+    meaning: "Hit papers published each year as a share of its country's. {timeline_hit_share_gate} {timeline_hits_settling}",
+    rationale: None,
+};
+
+const TIMELINE_FIELD_SHARE_TEXTS: Texts = Texts {
+    id: "timeline_field_share",
+    label: "Its papers by field",
+    header: None,
+    meaning: "The share of its papers in each of its {timeline_fields} largest fields of the last {timeline_peer_years} finished years; a paper in several fields counts in each. {timeline_uncited}",
+    rationale: None,
+};
+
+const TIMELINE_FIELD_WORLD_SHARE_TEXTS: Texts = Texts {
+    id: "timeline_field_world_share",
+    label: "Its share of the world's papers by field",
+    header: None,
+    meaning: "Its papers in each of its {timeline_fields} largest fields as a share of the world's papers in that field. {timeline_uncited}",
+    rationale: None,
+};
+
+const TIMELINE_PEERS_TEXTS: Texts = Texts {
+    id: TIMELINE_PEERS_ID,
+    label: "Compared with",
+    header: None,
+    meaning: "Each year counts the {timeline_window} years around it. The comparisons ran closest in papers and hit papers over the last {timeline_peer_years} finished years: an institution's from its own country, a country's from its neighbours and region first (far smaller ones count less, and the largest countries compare among themselves), then {timeline_distant_peers} from elsewhere, a source's and a field's from their peers. Lines show the nearest {timeline_peers}, ranks {timeline_ranked_peers}, a country's at its rank among every country; an institution's citations vs. expected also shows its country. Lines open on {timeline_open_year} and reach back to {timeline_first_year}.",
+    rationale: None,
+};
 
 // The views a series offers, the first opened first. A hit rate is only ranked; an institution's
 // share of its country's is only drawn, since among its peers, all of that country, it ranks as its
@@ -223,9 +223,9 @@ pub struct TimelineSpec {
     // A value sums the years within this many of it.
     pub half_window: usize,
     // The expected citations a window needs before its citations vs. expected is plotted; the first
-    // year with them opens the timeline.
+    // year with them starts the timeline.
     pub evidence: f64,
-    // The hit papers a window needs before a hit paper series is plotted: expected of its papers at
+    // The hit papers a window needs before a hit paper series has a value: expected of its papers at
     // the root's pooled hit rate for the hit rate, counted for a share of hit papers.
     pub hit_evidence: f64,
     // Timeline peers ran nearest over this many last finished years, cut into this many blocks.
@@ -356,13 +356,13 @@ pub enum RankScope {
 }
 
 impl YearSums<'_> {
-    pub fn counts(&self, measure: TimelineMeasure) -> &YearCounts {
+    fn counts(&self, measure: TimelineMeasure) -> &YearCounts {
         measure.pick(&self.rec.papers, &self.rec.citations, self.hits)
     }
 }
 
 impl WorldTimeline {
-    pub fn counts(&self, measure: TimelineMeasure) -> &YearCounts {
+    fn counts(&self, measure: TimelineMeasure) -> &YearCounts {
         measure.pick(&self.papers, &self.citations, &self.hits)
     }
 }
@@ -432,16 +432,16 @@ impl YearCohort {
 }
 
 impl TimelineMetric {
-    pub const VS_EXPECTED: Self = Self {
+    const VS_EXPECTED: Self = Self {
         measure: TimelineMeasure::VsExpected,
         base: None,
     };
-    pub const HIT_RATE: Self = Self {
+    const HIT_RATE: Self = Self {
         measure: TimelineMeasure::HitRate,
         base: None,
     };
 
-    pub const fn share(measure: TimelineMeasure, base: ShareBase) -> Self {
+    const fn share(measure: TimelineMeasure, base: ShareBase) -> Self {
         assert!(
             measure.is_share(),
             "a share counts papers, citations, hit papers or a field's papers"
@@ -782,14 +782,17 @@ mod tests {
         assert!(share(ShareBase::World).iter().all(|&v| v == Some(0.1)));
     }
 
+    // Each root's series, and whether its timeline peers share one country.
+    const ROOTS: [(&[TimelineSeriesSpec], bool); 4] = [
+        (&INSTITUTION_TIMELINE, true),
+        (&COUNTRY_TIMELINE, false),
+        (&SOURCE_TIMELINE, false),
+        (&SUBFIELD_TIMELINE, false),
+    ];
+
     #[test]
     fn every_offered_series_has_its_texts() {
-        let offered = INSTITUTION_TIMELINE
-            .iter()
-            .chain(&COUNTRY_TIMELINE)
-            .chain(&SOURCE_TIMELINE)
-            .chain(&SUBFIELD_TIMELINE);
-        for s in offered {
+        for s in ROOTS.iter().flat_map(|(series, _)| series.iter()) {
             let id = s.metric.texts().id;
             assert!(TIMELINE_TEXTS.iter().any(|t| t.id == id), "{id}");
         }
@@ -812,13 +815,7 @@ mod tests {
 
     #[test]
     fn no_two_series_of_a_root_rank_alike() {
-        let roots: [(&[TimelineSeriesSpec], bool); 4] = [
-            (&INSTITUTION_TIMELINE, true),
-            (&COUNTRY_TIMELINE, false),
-            (&SOURCE_TIMELINE, false),
-            (&SUBFIELD_TIMELINE, false),
-        ];
-        for (series, one_country) in roots {
+        for (series, one_country) in ROOTS {
             let ranked: Vec<TimelineMetric> = series
                 .iter()
                 .filter(|s| s.views.contains(&TimelineView::Ranks))
@@ -833,7 +830,7 @@ mod tests {
     #[test]
     fn peers_embed_by_recent_volume_alone() {
         let mut a = [0u32; N_YEARS];
-        a[..SHOWN - TIMELINE.peer_years].fill(1000);
+        a[..RECENT_FROM].fill(1000);
         let quiet = peer_embedding(&a, &a);
         assert!(quiet.iter().all(|&v| v == 0.0));
         a[SHOWN - 1] = 99;

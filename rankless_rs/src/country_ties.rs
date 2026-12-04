@@ -6,7 +6,7 @@ use crate::timeline::TIMELINE;
 // Countries by semantic id (ISO 3166 alpha-3, alpha-2 for one without), in groups that tie each two
 // members by the group's `Tie`. A pair's closeness is the sum over the groups it shares; an id
 // without a page ties nothing.
-pub const COUNTRY_TIES: &[CountryTie] = {
+const COUNTRY_TIES: &[CountryTie] = {
     use self::Tie::*;
     &[
         tie(Powers, &["usa", "chn", "gbr", "deu", "fra", "jpn"]),
@@ -315,16 +315,16 @@ pub const COUNTRY_TIES: &[CountryTie] = {
 // a region, a wider sphere of language or history, or two of the largest research systems, which
 // compare with one another wherever they are.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Tie {
+enum Tie {
     Neighbours,
     Region,
     Sphere,
     Powers,
 }
 
-pub struct CountryTie {
-    pub tie: Tie,
-    pub members: &'static [&'static str],
+struct CountryTie {
+    tie: Tie,
+    members: &'static [&'static str],
 }
 
 // How close two countries are: the weight of the ties they share that a gap in size weakens, and of
