@@ -1,9 +1,8 @@
-import { type Page, expect, test } from '@playwright/test';
+import { type Page } from '@playwright/test';
 import { XMLParser } from 'fast-xml-parser';
-import dev from '../src/lib/assets/data/dev.json' with { type: 'json' };
 import { PORT } from '../src/lib/wire/rankless_server/consts';
-
-export const BASE_URL = `http://localhost:${dev.previewPort}`;
+import { expect, test } from './coverage/fixtures';
+import { BASE_URL } from './e2e-env';
 export const BE_URL = process.env.BE_URL || `http://127.0.0.1:${PORT}/v1`;
 export const YEAR_SELECT = '#impact select[aria-label="Since year"]';
 export const BREAKDOWN_SELECT = '#impact .sentenceline select';

@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test } from './coverage/fixtures';
 import { XMLParser } from 'fast-xml-parser';
-import { BASE_URL } from './helpers';
+import { BASE_URL } from './e2e-env';
 
 // Collects structured data from curated + sampled entity pages into logs/sanity_check_data.json.
 // The test itself always passes — the Python analyzer (pyscripts/sanity_check.py) does validation.
