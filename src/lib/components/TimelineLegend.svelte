@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { ReadoutRow } from '$lib/utils/timeline-layout';
+	import { dimmed, focusColor, type ReadoutRow } from '$lib/utils/timeline-layout';
 	import TimelineKey from './TimelineKey.svelte';
 	import TimelineYearNote from './TimelineYearNote.svelte';
 
@@ -16,11 +16,11 @@
 	<TimelineYearNote {year} {note} />
 	<ul>
 		{#each rows as r (r.k)}
-			<li class:dim={focus != null && focus !== r.k}>
+			<li class:dim={dimmed(focus, r.k)}>
 				<button
 					class:entity={r.entity}
 					class:muted={r.muted}
-					style:--series={r.muted && focus === r.k ? 'currentColor' : r.color}
+					style:--series={focusColor(focus, r.k, r.muted, r.color)}
 					aria-pressed={focus === r.k}
 					on:click={() => (focus = focus === r.k ? null : r.k)}
 				>

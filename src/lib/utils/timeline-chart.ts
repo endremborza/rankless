@@ -171,6 +171,29 @@ export function firstWithValue<T>(
 	return lo;
 }
 
+// The first year from `lo` to `hi` a view of `s` draws anything in: a rank among `ranks` in a rank
+// view, else a drawn value of its shown lines; `lo` when none does.
+export function firstDrawn(
+	s: TimelineSeries,
+	ranks: (number | null)[][] | null,
+	lo: number,
+	hi: number
+): number {
+	return ranks
+		? firstWithValue(ranks, lo, hi, (r) => r != null)
+		: firstWithValue(
+				s.lines.slice(0, s.shown).map((l) => l.values),
+				lo,
+				hi,
+				(v) => drawn(s.value.type, v ?? null)
+			);
+}
+
+// The year indices from `from` to `hi`.
+export function yearSpan(from: number, hi: number): number[] {
+	return Array.from({ length: hi - from + 1 }, (_, k) => from + k);
+}
+
 // The years a rank view opens on: the latest `rankYears`, none before year index `first`.
 export function rankWindow(n: number, plotW: number, first: number): [number, number] {
 	return [Math.max(first, n - rankYears(plotW)), n - 1];

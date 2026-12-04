@@ -3,14 +3,14 @@
 	import {
 		axisLabel,
 		drawn,
-		firstWithValue,
+		firstDrawn,
 		fitAxis,
 		lineKey,
 		linePath
 	} from '$lib/utils/timeline-chart';
 	import {
 		BOTTOM_PX,
-		DIM_OPACITY,
+		focusOpacity,
 		TOP_PX,
 		plotLayout,
 		seriesColor,
@@ -37,12 +37,7 @@
 
 	$: type = series.value.type;
 	$: drawnLines = series.lines.slice(0, series.shown);
-	$: from = firstWithValue(
-		drawnLines.map((l) => l.values),
-		lo,
-		hi,
-		(v) => drawn(type, v ?? null)
-	);
+	$: from = firstDrawn(series, null, lo, hi);
 	$: axis = fitAxis(
 		type,
 		drawnLines.flatMap((l) =>
@@ -130,7 +125,7 @@
 		<path
 			class="line"
 			class:entity={l.entity}
-			style:opacity={focus != null && focus !== l.k ? DIM_OPACITY : null}
+			style:opacity={focusOpacity(focus, l.k)}
 			style:--series={l.color}
 			d={l.path}
 		/>

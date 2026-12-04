@@ -51,7 +51,7 @@
 	$: if (aspect) height = measured;
 	$: ({ from, hi, left, plotW, x } = layout);
 	$: bottom = height - BOTTOM_PX;
-	$: years = yearAxis(from, hi, plotW, startYear);
+	$: years = yearAxis(layout, startYear);
 	$: shownYear = hover ?? hi;
 
 	function point(e: PointerEvent) {

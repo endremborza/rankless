@@ -1,7 +1,7 @@
 import type { TimelineLine } from '$lib/wire/rankless_server/responses';
 import { FONT_SIZE_PX } from '$lib/constants';
 import { CHAR_W, gutterWidth } from '$lib/utils/cards';
-import { plotX } from '$lib/utils/timeline-chart';
+import { plotX, yearSpan } from '$lib/utils/timeline-chart';
 import { spacedYearStep } from '$lib/utils/year-ticks';
 
 // The measures a timeline's plots share: text size, the monospace glyph advance label widths are
@@ -10,7 +10,7 @@ import { spacedYearStep } from '$lib/utils/year-ticks';
 // between two names, the margins, the most of the width the names take, and how faint the lines
 // not brought forward go.
 export const TEXT_PX = FONT_SIZE_PX * 0.75;
-export const CHAR_PX = TEXT_PX * CHAR_W.mono;
+const CHAR_PX = TEXT_PX * CHAR_W.mono;
 export const BASELINE_PX = TEXT_PX * 0.35;
 export const YEAR_BASELINE_PX = TEXT_PX * 0.4;
 export const KEY_PX = 14;
@@ -36,33 +36,36 @@ export function seriesColor(slot: number): string {
 const MIN_LABEL_CHARS = 18;
 
 export function isCompact(width: number): boolean {
-	return width * LABEL_SHARE - NAME_LEAD_PX < MIN_LABEL_CHARS * CHAR_PX;
+	return width * LABEL_SHARE < nameNeed(MIN_LABEL_CHARS);
 }
 
 // What precedes a name beside the plot: a gap, the key and a gap.
-const NAME_LEAD_PX = GAP_PX + KEY_PX + GAP_PX;
+export const NAME_LEAD_PX = GAP_PX + KEY_PX + GAP_PX;
 
-// The years a plot of `plotW` from year index `from` to `hi` labels, every `step`th year.
+// The room a name of `chars` characters takes beside the plot, its lead included.
+function nameNeed(chars: number): number {
+	return NAME_LEAD_PX + chars * CHAR_PX;
+}
+
+// The years a plot labels, every `step`th year.
 export function yearAxis(
-	from: number,
-	hi: number,
-	plotW: number,
+	{ from, hi, perYear }: PlotLayout,
 	startYear: number
 ): { step: number; years: number[] } {
-	const step = spacedYearStep(plotW / Math.max(hi - from, 1), CHAR_PX, startYear);
-	const years = Array.from({ length: hi - from + 1 }, (_, k) => from + k);
-	return { step, years: years.filter((i) => (startYear + i) % step === 0) };
+	const step = spacedYearStep(perYear, CHAR_PX, startYear);
+	return { step, years: yearSpan(from, hi).filter((i) => (startYear + i) % step === 0) };
 }
 
 // Where a plot of the year indices `from` to `hi` sits across `width`: past a gutter for the axis
 // labels `gutter`, short of the room beside it for names of `chars` characters, or of a gap where a
-// legend under it names its lines (`compact`). `nameW` is the room the names themselves get, `x`
-// where a year index sits.
+// legend under it names its lines (`compact`). `nameW` is the room the names themselves get,
+// `perYear` the room between years, `x` where a year index sits.
 export type PlotLayout = {
 	from: number;
 	hi: number;
 	left: number;
 	plotW: number;
+	perYear: number;
 	nameW: number;
 	x: (i: number) => number;
 };
@@ -78,14 +81,37 @@ export function plotLayout(
 	const left = gutterWidth(gutter, TEXT_PX, GAP_PX);
 	const room = nameRoom(width, chars);
 	const plotW = Math.max(0, width - left - (compact ? GAP_PX : room.room));
-	return { from, hi, left, plotW, nameW: room.nameW, x: plotX(left, plotW, from, hi) };
+	return {
+		from,
+		hi,
+		left,
+		plotW,
+		perYear: plotW / Math.max(hi - from, 1),
+		nameW: room.nameW,
+		x: plotX(left, plotW, from, hi)
+	};
 }
 
 // The room beside a plot for names of `chars` characters, at most `LABEL_SHARE` of `width`, and
 // what of it the names themselves get.
 function nameRoom(width: number, chars: number): { room: number; nameW: number } {
-	const room = Math.min(width * LABEL_SHARE, NAME_LEAD_PX + chars * CHAR_PX);
+	const room = Math.min(width * LABEL_SHARE, nameNeed(chars));
 	return { room, nameW: room - NAME_LEAD_PX };
+}
+
+// Whether line `k` is faded while `focus` brings another forward, and the opacity a plot's line,
+// name or key is faded to.
+export function dimmed(focus: number | null, k: number): boolean {
+	return focus != null && focus !== k;
+}
+
+export function focusOpacity(focus: number | null, k: number): number | null {
+	return dimmed(focus, k) ? DIM_OPACITY : null;
+}
+
+// The colour line `k` is keyed in: `color`, or the text colour for a muted line brought forward.
+export function focusColor(focus: number | null, k: number, muted: boolean, color: string): string {
+	return muted && focus === k ? 'currentColor' : color;
 }
 
 // A gridline across a plot: its height, its label in the gutter, and whether it marks the axis's

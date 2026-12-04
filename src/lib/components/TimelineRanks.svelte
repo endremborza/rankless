@@ -1,12 +1,13 @@
 <script lang="ts">
 	import type { TimelineSeries } from '$lib/wire/rankless_server/responses';
-	import { bumpPath, firstWithValue, lineKey, rankTicks } from '$lib/utils/timeline-chart';
+	import { bumpPath, firstDrawn, lineKey, rankTicks, yearSpan } from '$lib/utils/timeline-chart';
 	import {
 		BOTTOM_PX,
-		DIM_OPACITY,
 		TEXT_PX,
 		TOP_PX,
 		MUTED_SERIES,
+		focusColor,
+		focusOpacity,
 		plotLayout,
 		seriesColor,
 		type EndName,
@@ -39,8 +40,8 @@
 	let width = 0;
 
 	$: cohort = series.cohort;
-	$: from = firstWithValue(ranks, lo, hi, (r) => r != null);
-	$: years = Array.from({ length: hi - from + 1 }, (_, k) => from + k);
+	$: from = firstDrawn(series, ranks, lo, hi);
+	$: years = yearSpan(from, hi);
 	$: shownRanks = ranks.flatMap((r) =>
 		years.map((i) => r[i]).filter((v): v is number => v != null)
 	);
@@ -66,7 +67,6 @@
 		hi
 	);
 	$: x = layout.x;
-	$: step = layout.plotW / Math.max(hi - from, 1);
 
 	$: lines = series.lines.map((l, k) => {
 		const muted = k >= series.shown;
@@ -138,13 +138,11 @@
 		<g
 			class="line"
 			class:entity={l.entity}
-			class:muted={l.muted}
-			class:focus={focus === l.k}
-			style:opacity={focus != null && focus !== l.k ? DIM_OPACITY : null}
-			style:--series={l.color}
+			style:opacity={focusOpacity(focus, l.k)}
+			style:--series={focusColor(focus, l.k, l.muted, l.color)}
 		>
 			<path d={l.path} />
-			{#if step >= DOT_STEP_PX && !l.muted}
+			{#if layout.perYear >= DOT_STEP_PX && !l.muted}
 				{#each l.dots as [cx, cy], j (j)}
 					<circle {cx} {cy} r="2.2" />
 				{/each}
@@ -174,9 +172,5 @@
 
 	.line.entity path {
 		stroke-width: 3.2;
-	}
-
-	.line.muted.focus path {
-		stroke: currentColor;
 	}
 </style>

@@ -31,12 +31,13 @@
 	// within each year, among those lines or among every entity of its kind. The toggle picks the
 	// view and the title the series among those the view offers. The series picked stays the
 	// reader's across views: a view that does not offer it shows its counterpart there (`inView`),
-	// and a switch back shows it again. A series without a line view states no values. The brush below spans the years from the first a shown
-	// line has a value, drawing the entity's line (its ranks in a rank view). Each view keeps the zoom
-	// the brush last set on it (`zoomedYears`: narrowed to what fits, a rank view's within
-	// `rankYears`, dropped where it ends too soon after the series' first year); until then, and once
-	// reset, it shows its default years at any width: lines from `TIMELINE.openYear`, ranks the
-	// latest that fit. A narrow chart names its lines in a legend under the plot (`isCompact`).
+	// and a switch back shows it again. A series without a line view states no values. The brush
+	// below spans the years from the first the view draws anything in (`firstDrawn`), drawing the
+	// series' first line (its ranks in a rank view). Each view keeps the zoom the brush last set on
+	// it (`zoomedYears`: narrowed to what fits, a rank view's within `rankYears`, dropped where it
+	// ends too soon after the series' first year); until then, and once reset, it shows its default
+	// years at any width: lines from `TIMELINE.openYear`, ranks the latest that fit. A narrow chart
+	// names its lines in a legend under the plot (`isCompact`).
 	export let timeline: TimelineResp;
 
 	const texts = new Map(METHODOLOGY.texts.map((t) => [t.id, t]));

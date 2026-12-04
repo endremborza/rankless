@@ -7,12 +7,14 @@
 	import { spreadLabels } from '$lib/utils/timeline-chart';
 	import {
 		BASELINE_PX,
-		DIM_OPACITY,
 		GAP_PX,
 		KEY_PX,
 		KEY_STROKE_PX,
 		LABEL_GAP_PX,
+		NAME_LEAD_PX,
 		TEXT_PX,
+		focusColor,
+		focusOpacity,
 		type EndName
 	} from '$lib/utils/timeline-layout';
 
@@ -37,13 +39,11 @@
 </script>
 
 {#each names as n, i (n.k)}
+	{@const text = clipToWidth(n.text, width, TEXT_PX, CHAR_W.mono)}
 	<g
-		class="end"
 		class:entity={n.entity}
-		class:muted={n.muted}
-		class:focus={focus === n.k}
-		style:opacity={focus != null && focus !== n.k ? DIM_OPACITY : null}
-		style:--series={n.color}
+		style:opacity={focusOpacity(focus, n.k)}
+		style:--series={focusColor(focus, n.k, n.muted, n.color)}
 		role="presentation"
 		on:pointerenter={() => (focus = n.k)}
 		on:pointerleave={() => (focus = null)}
@@ -57,32 +57,19 @@
 			stroke-width={KEY_STROKE_PX}
 		/>
 		{#if n.entity}
-			<text class="name" x={key + KEY_PX + GAP_PX} y={ys[i] + BASELINE_PX}
-				>{clipToWidth(n.text, width, TEXT_PX, CHAR_W.mono)}</text
-			>
+			<text class="name" x={edge + NAME_LEAD_PX} y={ys[i] + BASELINE_PX}>{text}</text>
 		{:else}
 			<a href={entToLink({ ...n.line, rootType: n.line.rootType as tt.RootType })}>
-				<text class="name" x={key + KEY_PX + GAP_PX} y={ys[i] + BASELINE_PX}
-					>{clipToWidth(n.text, width, TEXT_PX, CHAR_W.mono)}</text
-				>
+				<text class="name" x={edge + NAME_LEAD_PX} y={ys[i] + BASELINE_PX}>{text}</text>
 			</a>
 		{/if}
 	</g>
 {/each}
 
 <style>
-	/* The names move with the lines they name, at once. */
-	.end {
-		transition: none;
-	}
-
 	.key {
 		stroke: var(--series);
 		stroke-linecap: round;
-	}
-
-	.muted.focus .key {
-		stroke: currentColor;
 	}
 
 	.name {
