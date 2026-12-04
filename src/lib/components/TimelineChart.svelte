@@ -15,6 +15,7 @@
 		rankYears,
 		seriesGroups,
 		seriesRanks,
+		valueHeights,
 		zoomedYears,
 		MIN_ZOOM_YEARS
 	} from '$lib/utils/timeline-chart';
@@ -91,10 +92,7 @@
 	$: range = zoomed ?? home;
 	$: [lo, hi] = range;
 	$: format = (v: number) => formatValue(type, v);
-	// Rank heights sit on a linear axis from 0, as a share's do.
-	$: [overview, overviewType] = ranks
-		? [rankHeights(ranks[0]), 'share' as const]
-		: [metric.lines[0].values, type];
+	$: overview = ranks ? rankHeights(ranks[0]) : valueHeights(type, metric.lines[0].values);
 
 	function reset(t: TimelineResp) {
 		picked = t.metrics[0].id;
@@ -150,8 +148,7 @@
 {#if n - first > MIN_ZOOM_YEARS}
 	<div class="zoom">
 		<YearRangeBrush
-			values={overview.slice(first)}
-			type={overviewType}
+			heights={overview.slice(first)}
 			startYear={timeline.startYear + first}
 			{maxSpan}
 			range={[lo - first, hi - first]}

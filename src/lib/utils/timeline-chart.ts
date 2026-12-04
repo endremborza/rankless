@@ -26,19 +26,22 @@ const PAD_SHARE = 0.08;
 const MULTIPLE_PAD = 0.15;
 
 // The axis fitted to the drawn values shown: a multiple on a log scale around them, widened to the
-// round multiples either side when none falls inside; a share from 0 to just past the largest;
-// gridlines on round values inside either.
+// round multiples either side when none falls inside; any other value on a linear one
+// (`linearAxis`); gridlines on round values inside either.
 export function fitAxis(type: ValueType['type'], values: number[]): Axis {
-	if (type === 'multiple') {
-		const logs = values.length > 0 ? values.map(Math.log2) : [0];
-		const [min, max] = [Math.min(...logs), Math.max(...logs)];
-		const pad = Math.max((max - min) * PAD_SHARE, MULTIPLE_PAD);
-		let [lo, hi] = [2 ** (min - pad), 2 ** (max + pad)];
-		if (roundMultiples(lo, hi).length === 0)
-			[lo, hi] = [roundMultiples(lo / 10, lo).at(-1)!, roundMultiples(hi, hi * 10)[0]];
-		const [llo, lhi] = [Math.log2(lo), Math.log2(hi)];
-		return { at: (v) => (Math.log2(v) - llo) / (lhi - llo), ticks: multipleTicks(lo, hi) };
-	}
+	if (type !== 'multiple') return linearAxis(values);
+	const logs = values.length > 0 ? values.map(Math.log2) : [0];
+	const [min, max] = [Math.min(...logs), Math.max(...logs)];
+	const pad = Math.max((max - min) * PAD_SHARE, MULTIPLE_PAD);
+	let [lo, hi] = [2 ** (min - pad), 2 ** (max + pad)];
+	if (roundMultiples(lo, hi).length === 0)
+		[lo, hi] = [roundMultiples(lo / 10, lo).at(-1)!, roundMultiples(hi, hi * 10)[0]];
+	const [llo, lhi] = [Math.log2(lo), Math.log2(hi)];
+	return { at: (v) => (Math.log2(v) - llo) / (lhi - llo), ticks: multipleTicks(lo, hi) };
+}
+
+// A linear axis from 0 to just past the largest of `values`.
+function linearAxis(values: number[]): Axis {
 	const max = Math.max(...values, 0);
 	if (max <= 0) return { at: () => 0, ticks: [0] };
 	const top = max * (1 + PAD_SHARE);
@@ -210,6 +213,11 @@ export function plotX(
 	return (i) => left + (hi > from ? ((i - from) / (hi - from)) * plotW : plotW / 2);
 }
 
+// A pointer's distance from the left edge of the element handling it.
+export function pointerX(e: PointerEvent): number {
+	return e.clientX - (e.currentTarget as Element).getBoundingClientRect().left;
+}
+
 // The year index nearest a pointer at `px` over such a plot; none off it.
 export function hoverYear(
 	px: number,
@@ -230,10 +238,31 @@ export function seriesGroups(metrics: TimelineSeries[]): [TimelineGroup, Timelin
 	return [...out];
 }
 
-// A line's ranks as heights for an overview strip: 1 the highest, the worst shown at 1.
+// A line's values as heights in an overview strip on their axis (`fitAxis`), 0 at its bottom and 1
+// at its top, none where a value is not drawn.
+export function valueHeights(
+	type: ValueType['type'],
+	values: (number | null)[]
+): (number | null)[] {
+	return heightsOn(
+		(vs) => fitAxis(type, vs),
+		values.map((v) => (drawn(type, v) ? v : null))
+	);
+}
+
+// A line's ranks as such heights on a linear axis, 1 the highest and the worst a rank above the
+// bottom.
 export function rankHeights(ranks: (number | null)[]): (number | null)[] {
 	const worst = Math.max(1, ...ranks.filter((r): r is number => r != null));
-	return ranks.map((r) => (r == null ? null : worst + 1 - r));
+	return heightsOn(
+		linearAxis,
+		ranks.map((r) => (r == null ? null : worst + 1 - r))
+	);
+}
+
+function heightsOn(axisOf: (vs: number[]) => Axis, values: (number | null)[]): (number | null)[] {
+	const axis = axisOf(values.filter((v): v is number => v != null));
+	return values.map((v) => (v == null ? null : axis.at(v)));
 }
 
 // The series `view` shows for the one picked (`id`): itself where it offers that view, else the

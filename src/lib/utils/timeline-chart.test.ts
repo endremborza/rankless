@@ -14,6 +14,7 @@ import {
 	rankYears,
 	seriesRanks,
 	spreadLabels,
+	valueHeights,
 	yearRanks,
 	zoomedYears,
 	MIN_ZOOM_YEARS
@@ -189,8 +190,20 @@ describe('inView', () => {
 });
 
 describe('rankHeights', () => {
-	it('stands rank 1 highest and the worst rank shown at 1, keeping gaps', () => {
-		expect(rankHeights([1, 3, null, 2])).toEqual([3, 1, null, 2]);
+	it('stands rank 1 highest and the worst a step above the bottom, keeping gaps', () => {
+		const [one, three, gap, two] = rankHeights([1, 3, null, 2]);
+		expect(gap).toBeNull();
+		expect(one! > two! && two! > three! && three! > 0 && one! <= 1).toBe(true);
+		expect(two! - three!).toBeCloseTo(one! - two!);
+	});
+});
+
+describe('valueHeights', () => {
+	it('puts the values on their axis, none where one is not drawn', () => {
+		const [one, zero, two, gap] = valueHeights('multiple', [1, 0, 2, null]);
+		expect([zero, gap]).toEqual([null, null]);
+		expect(two! > one! && one! > 0 && two! < 1).toBe(true);
+		expect(valueHeights('share', [0, 0.5])[0]).toBe(0);
 	});
 });
 

@@ -1,46 +1,41 @@
 <script lang="ts">
-	import type { ValueType } from '$lib/wire/rankless_trees/metrics';
 	import {
 		brushMode,
-		drawn,
-		fitAxis,
 		linePath,
+		pointerX,
 		MIN_ZOOM_YEARS,
 		type BrushMode
 	} from '$lib/utils/timeline-chart';
 
-	// The overview under a timeline: `values` over its years, with the shown years marked on them.
+	// The overview under a timeline: `heights` over its years, with the shown years marked on them.
 	// Dragging across it marks other years, dragging a narrower mark moves it, dragging an edge
 	// stretches it; from the keyboard the arrows move the mark and up and down narrow and widen it.
 	// A mark spans at most `maxSpan` years past its first; `mark` is handed each new one.
-	export let values: (number | null)[];
-	export let type: ValueType['type'];
+	export let heights: (number | null)[];
 	export let range: [number, number];
 	export let mark: (range: [number, number]) => void;
 	export let startYear: number;
 	export let maxSpan: number;
 
 	const HEIGHT_PX = 30;
+	// How far the overview line keeps from the strip's top and bottom.
+	const INSET_PX = 3;
 	const SPAN = MIN_ZOOM_YEARS - 1;
 
 	let width = 0;
 	let drag: { mode: BrushMode; anchor: number; start: [number, number] } | null = null;
 
-	$: n = values.length;
+	$: n = heights.length;
 	$: step = n > 1 ? width / (n - 1) : width;
-	$: axis = fitAxis(
-		type,
-		values.filter((v): v is number => drawn(type, v))
-	);
 	$: path = linePath(
-		values.map((v, i) =>
-			drawn(type, v) ? [i * step, HEIGHT_PX - 3 - axis.at(v) * (HEIGHT_PX - 6)] : null
+		heights.map((h, i) =>
+			h == null ? null : [i * step, HEIGHT_PX - INSET_PX - h * (HEIGHT_PX - 2 * INSET_PX)]
 		)
 	);
 	$: [xLo, xHi] = range.map((i) => i * step);
 
 	function at(e: PointerEvent): { x: number; i: number } {
-		const x = e.clientX - (e.currentTarget as Element).getBoundingClientRect().left;
+		const x = pointerX(e);
 		return { x, i: Math.round(Math.min(Math.max(x / step, 0), n - 1)) };
 	}
 
