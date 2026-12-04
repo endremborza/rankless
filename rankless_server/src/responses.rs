@@ -9,7 +9,7 @@ use rankless_rs::{
     gen::a2_init_atts::WorkBiblios,
     metrics::Methodology,
     steps::{a1_entity_mapping::RawYear, derive_links2::EraRec},
-    timeline::{RankScope, ShareBase, TimelineGroup, TimelineMeasure, TimelineView},
+    timeline::{RankScope, TimelineGroup, TimelineMeasure, TimelineView},
 };
 use rankless_trees::{
     interfacing::RootColumns,
@@ -164,9 +164,10 @@ pub(crate) struct SerializableExt {
 pub(crate) struct TimelineResp {
     #[serde(rename = "startYear")]
     pub start_year: RawYear,
-    // An institution's country, which its country shares divide by; null for another root.
+    // An institution's country, which its country shares divide by; null for another root and for
+    // an institution without one.
     pub country: Option<Arc<str>>,
-    pub metrics: Vec<TimelineSeries>,
+    pub series: Vec<TimelineSeries>,
 }
 
 // One series' lines, named by the methodology text of the same id: the entity's first, then its
@@ -178,8 +179,6 @@ pub(crate) struct TimelineSeries {
     pub id: &'static str,
     pub value: ValueType,
     pub measure: TimelineMeasure,
-    // A share's base, null for citations vs. expected and the hit rate.
-    pub base: Option<ShareBase>,
     // The picker section the series is listed under.
     pub group: TimelineGroup,
     // The views the series offers, the first opened first.

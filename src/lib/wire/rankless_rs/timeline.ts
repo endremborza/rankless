@@ -22,8 +22,6 @@ export type TimelineSpec = {
 
 export type TimelineMeasure = 'vsExpected' | 'hitRate' | 'papers' | 'citations' | 'hits' | 'fields';
 
-export type ShareBase = 'world' | 'country';
-
 export type TimelineGroup = 'efficiency' | 'volume' | 'fields';
 
 export type TimelineView = 'lines' | 'ranks';

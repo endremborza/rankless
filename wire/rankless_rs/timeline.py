@@ -29,9 +29,6 @@ class TimelineSpec(TypedDict):
 type TimelineMeasure = Literal["vsExpected", "hitRate", "papers", "citations", "hits", "fields"]
 
 
-type ShareBase = Literal["world", "country"]
-
-
 type TimelineGroup = Literal["efficiency", "volume", "fields"]
 
 

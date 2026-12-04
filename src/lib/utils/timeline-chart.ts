@@ -92,15 +92,15 @@ export function drawn(type: ValueType['type'], v: number | null): v is number {
 	return v != null && (type !== 'multiple' || v > 0);
 }
 
-// Each line's colour slot, by first appearance over every metric's drawn lines and then over the
-// ones only a rank view shows, so a line keeps its colour when the metric or the view changes.
-export function lineSlots(metrics: TimelineSeries[]): Map<string, number> {
+// Each line's colour slot, by first appearance over every series' drawn lines and then over the
+// ones only a rank view shows, so a line keeps its colour when the series or the view changes.
+export function lineSlots(series: TimelineSeries[]): Map<string, number> {
 	const slots = new Map<string, number>();
 	const add = (ls: TimelineLine[]) => {
 		for (const l of ls) if (!slots.has(lineKey(l))) slots.set(lineKey(l), slots.size);
 	};
-	for (const m of metrics) add(m.lines.slice(0, m.shown));
-	for (const m of metrics) add(m.lines);
+	for (const s of series) add(s.lines.slice(0, s.shown));
+	for (const s of series) add(s.lines);
 	return slots;
 }
 
@@ -240,9 +240,9 @@ export function hoverYear(
 }
 
 // The served series by group, the groups in served order: the sections a series is picked from.
-export function seriesGroups(metrics: TimelineSeries[]): [TimelineGroup, TimelineSeries[]][] {
+export function seriesGroups(series: TimelineSeries[]): [TimelineGroup, TimelineSeries[]][] {
 	const out = new Map<TimelineGroup, TimelineSeries[]>();
-	for (const s of metrics) (out.get(s.group) ?? out.set(s.group, []).get(s.group)!).push(s);
+	for (const s of series) (out.get(s.group) ?? out.set(s.group, []).get(s.group)!).push(s);
 	return [...out];
 }
 
@@ -276,9 +276,9 @@ function heightsOn(axisOf: (vs: number[]) => Axis, values: (number | null)[]): (
 // The series `view` shows for the one picked (`id`): itself where it offers that view, else the
 // first of its measure that does (an institution's share of its country's ranks as its share of the
 // world's), else the first of its group, else the first.
-export function inView(metrics: TimelineSeries[], id: string, view: TimelineView): TimelineSeries {
-	const picked = metrics.find((s) => s.id === id) ?? metrics[0];
-	const offered = metrics.filter((s) => s.views.includes(view));
+export function inView(series: TimelineSeries[], id: string, view: TimelineView): TimelineSeries {
+	const picked = series.find((s) => s.id === id) ?? series[0];
+	const offered = series.filter((s) => s.views.includes(view));
 	return (
 		(offered.includes(picked) ? picked : undefined) ??
 		offered.find((s) => s.measure === picked.measure) ??

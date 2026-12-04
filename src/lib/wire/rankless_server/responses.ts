@@ -2,7 +2,7 @@
 
 import type { BiblioInfo } from '../rankless_rs/biblo_var_att';
 import type { PaperScore, Steadying, WorkScreen } from '../rankless_rs/metrics';
-import type { RankScope, ShareBase, TimelineGroup, TimelineMeasure, TimelineSpec, TimelineView } from '../rankless_rs/timeline';
+import type { RankScope, TimelineGroup, TimelineMeasure, TimelineSpec, TimelineView } from '../rankless_rs/timeline';
 import type { AttributeLabel, TreeSpecs } from '../rankless_trees/io';
 import type { Cost, ItemTexts, Kind, Param, ValueType } from '../rankless_trees/metrics';
 
@@ -108,12 +108,11 @@ export type SerializableExt = {
 
 export type TimelineResp = {
 	country: string | null;
-	metrics: TimelineSeries[];
+	series: TimelineSeries[];
 	startYear: number;
 };
 
 export type TimelineSeries = {
-	base: ShareBase | null;
 	cohort: number[] | null;
 	group: TimelineGroup;
 	id: string;

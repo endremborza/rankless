@@ -230,7 +230,7 @@ pub(crate) fn timeline(
     Some(TimelineResp {
         start_year: YearInterface::reverse(page.from as ET<WorkYears>),
         country: page.country.map(|c| satts[Countries::NAME][c].name.clone()),
-        metrics: specs.iter().filter_map(|&s| page.series(s)).collect(),
+        series: specs.iter().filter_map(|&s| page.series(s)).collect(),
     })
 }
 
@@ -621,7 +621,6 @@ impl TimelinePage<'_> {
                 _ => ValueType::Share,
             },
             measure: metric.measure,
-            base: metric.base,
             group,
             views: spec.views.to_vec(),
             rank_scope: spec.rank_scope,

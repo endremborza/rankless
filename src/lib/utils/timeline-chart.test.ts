@@ -147,7 +147,6 @@ describe('seriesRanks', () => {
 			id: 'timeline_vs_expected',
 			value: { type: 'multiple' },
 			measure: 'vsExpected',
-			base: null,
 			group: 'efficiency',
 			views: ['lines', 'ranks'],
 			rankScope: 'peers',

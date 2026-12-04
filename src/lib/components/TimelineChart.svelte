@@ -57,18 +57,18 @@
 	let width = 0;
 
 	$: reset(timeline);
-	$: series = inView(timeline.metrics, picked, view);
-	$: n = timeline.metrics[0].lines[0].values.length;
-	$: viewOptions = VIEWS.filter(([v]) => timeline.metrics.some((s) => s.views.includes(v)));
+	$: series = inView(timeline.series, picked, view);
+	$: n = timeline.series[0].lines[0].values.length;
+	$: viewOptions = VIEWS.filter(([v]) => timeline.series.some((s) => s.views.includes(v)));
 	$: type = series.value.type;
 	$: about = texts.get(series.id);
-	$: menu = seriesGroups(timeline.metrics.filter((s) => s.views.includes(view))).map(
+	$: menu = seriesGroups(timeline.series.filter((s) => s.views.includes(view))).map(
 		([g, ss]) =>
 			[GROUP_LABELS[g], ss.map((s) => [s.id, texts.get(s.id)?.label ?? s.id] as const)] as const
 	);
 	$: compact = isCompact(width);
 	// A line keeps its colour across the series that show the entity, and the fields across theirs.
-	$: slots = lineSlots(timeline.metrics.filter((s) => s.own === series.own));
+	$: slots = lineSlots(timeline.series.filter((s) => s.own === series.own));
 	$: rootType = series.lines[0].rootType as tt.RootType;
 	$: cohortOf =
 		series.rankScope === 'country'
@@ -90,15 +90,15 @@
 	$: overview = ranks ? rankHeights(ranks[0]) : valueHeights(type, series.lines[0].values);
 
 	function reset(t: TimelineResp) {
-		picked = t.metrics[0].id;
-		view = t.metrics[0].views[0];
+		picked = t.series[0].id;
+		view = t.series[0].views[0];
 		zooms = {};
 	}
 </script>
 
 <header class="head">
 	<h2>
-		{#if timeline.metrics.length > 1}
+		{#if timeline.series.length > 1}
 			<Picker
 				groups={menu}
 				bind:value={() => series.id, (id) => (picked = id)}

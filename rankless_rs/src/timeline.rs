@@ -316,9 +316,7 @@ pub enum TimelineMeasure {
 }
 
 // What a share divides by: the world's count, or the line's country's.
-#[wire]
-#[derive(Serialize, Clone, Copy, PartialEq, Eq, Debug)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum ShareBase {
     World,
     Country,

@@ -6,7 +6,7 @@ from typing import Final, NotRequired, TypedDict
 
 from ..rankless_rs.biblo_var_att import BiblioInfo
 from ..rankless_rs.metrics import PaperScore, Steadying, WorkScreen
-from ..rankless_rs.timeline import RankScope, ShareBase, TimelineGroup, TimelineMeasure, TimelineSpec, TimelineView
+from ..rankless_rs.timeline import RankScope, TimelineGroup, TimelineMeasure, TimelineSpec, TimelineView
 from ..rankless_trees.io import AttributeLabel, TreeSpecs
 from ..rankless_trees.metrics import Cost, ItemTexts, Kind, Param, ValueType
 
@@ -114,12 +114,11 @@ class SerializableExt(TypedDict):
 
 class TimelineResp(TypedDict):
     country: str | None
-    metrics: list[TimelineSeries]
+    series: list[TimelineSeries]
     startYear: int
 
 
 class TimelineSeries(TypedDict):
-    base: ShareBase | None
     cohort: list[int] | None
     group: TimelineGroup
     id: str
