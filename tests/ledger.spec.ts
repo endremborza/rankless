@@ -10,7 +10,8 @@
  * State between the two phases is stored in `STATE_FILE`.
  */
 
-import { test, expect, type Locator, type Page } from '@playwright/test';
+import { type Locator, type Page } from '@playwright/test';
+import { expect, test } from './coverage/fixtures';
 import * as fs from 'fs';
 import dev from '../src/lib/assets/data/dev.json' with { type: 'json' };
 import type { LedgerEvent } from '../src/lib/types/ledger';

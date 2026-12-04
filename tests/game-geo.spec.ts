@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './coverage/fixtures';
 
 import { DAILY_RECIPE, DAILY_SIZE, LIVES, PATH } from '../src/lib/utils/game-geo';
 

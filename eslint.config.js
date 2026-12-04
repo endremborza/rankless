@@ -56,5 +56,24 @@ export default ts.config(
 		},
 		// `export let` props read as unused, and the rule crashes on the Svelte AST.
 		rules: { '@typescript-eslint/no-unused-vars': 'off' }
+	},
+	{
+		// A spec that takes `test` from Playwright itself runs without the coverage collector.
+		files: ['tests/**/*.ts'],
+		ignores: ['tests/coverage/fixtures.ts'],
+		rules: {
+			'no-restricted-imports': [
+				'error',
+				{
+					paths: [
+						{
+							name: '@playwright/test',
+							importNames: ['test', 'expect'],
+							message: "Import test and expect from './coverage/fixtures'."
+						}
+					]
+				}
+			]
+		}
 	}
 );
