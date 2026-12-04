@@ -850,7 +850,12 @@ mod tests {
     use dmove::{BigId, MappableEntity, NamespacedEntity};
     use rand::{rngs::StdRng, Rng, SeedableRng};
     use rankless_rs::{metrics::Level, steps::a1_entity_mapping::Years};
-    use std::{ops::Deref, sync::Arc};
+    use std::{
+        ops::Deref,
+        sync::{mpsc, Arc},
+        thread,
+        time::Duration,
+    };
 
     use serde_json::to_string_pretty;
 
@@ -1105,6 +1110,37 @@ mod tests {
         assert!(tstate.state.in_progress.lock().unwrap().is_empty());
         // the worker pool survives the panic and keeps serving
         assert!(tstate.get_single_resp(test_q(1), &name, 0).is_some());
+        Arc::into_inner(tstate).unwrap().join();
+    }
+
+    #[test]
+    fn a_tree_in_progress_holds_no_worker() {
+        // more queries for a claimed tree than the pool has workers, then one for another tree
+        const CLAIMED_QUERIES: usize = 8;
+        let tstate = TreeRunManager::<(TestEntity, TestEntity)>::fake();
+        let name = TestEntity::NAME.to_string();
+        let ck = tstate.specs.to_ck(1, &name, 0).unwrap();
+        tstate
+            .state
+            .in_progress
+            .lock()
+            .unwrap()
+            .insert(ck.clone(), Vec::new());
+        let ask = |tid: u8| {
+            let (ts, n) = (tstate.clone(), name.clone());
+            thread::spawn(move || ts.get_single_resp(test_q(tid), &n, 0).is_some())
+        };
+        let claimed: Vec<_> = (0..CLAIMED_QUERIES).map(|_| ask(1)).collect();
+        while tstate.state.in_progress.lock().unwrap()[&ck].len() < CLAIMED_QUERIES {
+            thread::sleep(Duration::from_millis(1));
+        }
+        let (tx, rx) = mpsc::channel();
+        let other = ask(0);
+        thread::spawn(move || tx.send(other.join().unwrap()));
+        assert_eq!(rx.recv_timeout(Duration::from_secs(10)), Ok(true));
+        tstate.state.release(&ck);
+        assert!(claimed.into_iter().all(|t| t.join().unwrap()));
+        assert!(tstate.state.in_progress.lock().unwrap().is_empty());
         Arc::into_inner(tstate).unwrap().join();
     }
 

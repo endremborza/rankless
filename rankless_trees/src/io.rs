@@ -11,7 +11,7 @@ use std::{
 };
 
 use dmove_macro::impl_subs;
-use hashbrown::HashMap;
+use hashbrown::{hash_map::Entry, HashMap};
 use serde::{Deserialize, Serialize};
 use wiretypes::wire;
 
@@ -48,11 +48,11 @@ pub type EntityAttsForLinks = HashMap<String, HashMap<usize, AttributeLabel>>;
 pub type CollapsedNode = CollapsedNodeGen<WT>;
 #[wire]
 pub type CollapsedNodeJson = CollapsedNodeGen<Option<BigId>>;
-pub type InProgressMap = HashMap<CacheKey, BoolCvp>;
+// The queries parked on each tree a worker is building.
+pub type InProgressMap = HashMap<CacheKey, Vec<(FullTreeQuery, ResCvp)>>;
 pub type ManFileHandle = VattReadingArcMap<WorksNames>;
 
 pub type ResCvp = AcTuple<Option<AnyResponse>>;
-pub type BoolCvp = AcTuple<Option<()>>;
 type BasisQuElem = (Option<FullTreeQuery>, ResCvp);
 type BasisCvp = AcTuple<VecDeque<BasisQuElem>>;
 
@@ -60,13 +60,13 @@ pub struct TreeBasisState {
     pub gets: Getters,
     pub att_union: Arc<AttributeLabelUnion>,
     pub in_progress: Mutex<InProgressMap>,
+    queue: BasisCvp,
 }
 
 pub struct TreeRunManager<T> {
     pub state: Arc<TreeBasisState>,
     pub specs: TreeSpecs,
     thread_pool: Vec<JoinHandle<()>>,
-    cv_pair: BasisCvp,
     p: PhantomData<T>,
 }
 
@@ -491,7 +491,6 @@ where
                 state: Arc::new(state),
                 thread_pool: Vec::new(),
                 specs: T::get_specs(),
-                cv_pair: BasisCvp::default(),
                 p: PhantomData,
             }
             .fill_thread_pool(n),
@@ -548,7 +547,7 @@ where
 
     fn enqueue(&self, fq: FullTreeQuery) -> Option<ResCvp> {
         let res_cvp = ResCvp::default();
-        if !self.add_to_queue(Some(fq), res_cvp.clone()) {
+        if !self.state.push(Some(fq), res_cvp.clone()) {
             println!("queue full, rejecting query");
             return None;
         }
@@ -569,7 +568,7 @@ where
 
     pub fn join(self) {
         for _ in 0..self.thread_pool.len() {
-            self.add_to_queue(None, ResCvp::default());
+            self.state.push(None, ResCvp::default());
         }
         for t in self.thread_pool.into_iter() {
             t.join().unwrap();
@@ -590,25 +589,12 @@ where
         file_handle(&self.state.gets, &self.state.gets.stowage)
     }
 
-    fn add_to_queue(&self, fq: Option<FullTreeQuery>, res_cvp: ResCvp) -> bool {
-        let (lock, cvar) = &*self.cv_pair;
-        let mut data = lock.lock().unwrap();
-        // the kill sentinel (None) must always get through
-        if fq.is_some() && data.len() >= MAX_QUEUE_LEN {
-            return false;
-        }
-        data.push_back((fq, res_cvp));
-        cvar.notify_all();
-        true
-    }
-
     fn fill_thread_pool(mut self, n: usize) -> Self {
         for i in 0..n {
-            let shared_cvp = self.cv_pair.clone();
             let shared_state = self.state.clone();
             let mut thread_fh = self.get_file_handle();
             let thread = std::thread::spawn(move || loop {
-                let (fqo, res_cvp) = Self::get_q_cvp(shared_cvp.clone());
+                let (fqo, res_cvp) = shared_state.pop();
                 match fqo {
                     Some(fq) => {
                         let panic_cvp = res_cvp.clone();
@@ -637,15 +623,6 @@ where
         }
         self
     }
-
-    fn get_q_cvp(shared_cvp: BasisCvp) -> BasisQuElem {
-        let (lock, cvar) = &*shared_cvp;
-        let mut data = lock.lock().unwrap();
-        while data.len() == 0 {
-            data = cvar.wait(data).unwrap();
-        }
-        return data.pop_front().unwrap();
-    }
 }
 
 impl TreeBasisState {
@@ -654,7 +631,39 @@ impl TreeBasisState {
             gets,
             att_union,
             in_progress: Mutex::new(HashMap::new()),
+            queue: BasisCvp::default(),
         }
+    }
+
+    // Claims the query's tree for the calling worker, or parks the query until the claim ends.
+    pub fn claim(&self, fq: &FullTreeQuery, res_cvp: &ResCvp) -> bool {
+        match self.in_progress.lock().unwrap().entry(fq.ck.clone()) {
+            Entry::Vacant(e) => {
+                e.insert(Vec::new());
+                true
+            }
+            Entry::Occupied(mut e) => {
+                e.get_mut().push((fq.clone(), res_cvp.clone()));
+                false
+            }
+        }
+    }
+
+    // Ends a claim: the queries parked on it go to the queue's front, past its limit since they
+    // were admitted once, and read the cached tree or claim it themselves.
+    pub fn release(&self, ck: &CacheKey) {
+        let parked = self
+            .in_progress
+            .lock()
+            .unwrap()
+            .remove(ck)
+            .unwrap_or_default();
+        let (lock, cvar) = &*self.queue;
+        let mut queue = lock.lock().unwrap();
+        for (fq, res_cvp) in parked.into_iter().rev() {
+            queue.push_front((Some(fq), res_cvp));
+        }
+        cvar.notify_all();
     }
 
     pub fn pruned_cache_file_period(&self, fq: &FullTreeQuery, period: u8) -> PathBuf {
@@ -677,9 +686,31 @@ impl TreeBasisState {
     pub fn fake() -> Self {
         Self {
             in_progress: Mutex::new(HashMap::new()),
+            queue: BasisCvp::default(),
             gets: Getters::fake(),
             att_union: Arc::new(HashMap::new()),
         }
+    }
+
+    fn push(&self, fq: Option<FullTreeQuery>, res_cvp: ResCvp) -> bool {
+        let (lock, cvar) = &*self.queue;
+        let mut data = lock.lock().unwrap();
+        // the kill sentinel (None) must always get through
+        if fq.is_some() && data.len() >= MAX_QUEUE_LEN {
+            return false;
+        }
+        data.push_back((fq, res_cvp));
+        cvar.notify_all();
+        true
+    }
+
+    fn pop(&self) -> BasisQuElem {
+        let (lock, cvar) = &*self.queue;
+        let mut data = lock.lock().unwrap();
+        while data.is_empty() {
+            data = cvar.wait(data).unwrap();
+        }
+        data.pop_front().unwrap()
     }
 
     fn entity_dir(&self, fq: &FullTreeQuery) -> PathBuf {

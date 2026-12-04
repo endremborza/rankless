@@ -137,13 +137,20 @@ pub(crate) async fn slice_get(
 }
 
 // Page-local metric values: one call carries the page's dm ids and a list of metric calls, and
-// answers each call as a column keyed by its canonical text, aligned with `ids`.
+// answers each call as a column keyed by its canonical text, aligned with `ids`. Off the async
+// runtime, as a walk metric waits on the tree pool.
 pub(crate) async fn metric_values_get(
     Path(etype): Path<String>,
     Query(q): Query<MetricValuesQ>,
     states: StatesT,
 ) -> Reply {
-    let Some(ctx) = Ctx::new(&states, &etype) else {
+    tokio::task::spawn_blocking(move || metric_values(&states, &etype, q))
+        .await
+        .expect("metric values")
+}
+
+fn metric_values(states: &StatesT, etype: &str, q: MetricValuesQ) -> Reply {
+    let Some(ctx) = Ctx::new(states, etype) else {
         return get_empty();
     };
     let calls = match parse_calls(&q.metrics) {

@@ -50,7 +50,10 @@ pub(crate) async fn tree_get(
         .map(|rid| nstate.responses[rid].citations)
         .unwrap_or(0);
     tq.cacheable = Some(ncite >= CACHEABLE_FROM);
-    oresp_cached_if_some(tm.get_single_resp(tq, &root_type, dm_id))
+    let resp = tokio::task::spawn_blocking(move || tm.get_single_resp(tq, &root_type, dm_id))
+        .await
+        .expect("tree");
+    oresp_cached_if_some(resp)
 }
 
 fn oresp_cached_if_some<T>(resp: Option<T>) -> (HeaderMap, Json<Option<T>>) {

@@ -5,7 +5,7 @@ use std::{
     ops::Range,
     os::linux::fs::MetadataExt,
     path::PathBuf,
-    sync::{LazyLock, Mutex},
+    sync::LazyLock,
     time::{Duration, Instant},
 };
 
@@ -15,16 +15,12 @@ use crate::{
     instances::{CollT, Collapsing, FoldStackBase},
     interfacing::Getters,
     io::{
-        AnyResponse, BoolCvp, BufSerTree, CacheKey, FirstLevel, FullTreeQuery, InProgressMap,
-        JsSerTree, ManFileHandle, ResCvp, Serve, TreeBasisState, TreeResponse, TreeSpec, WT,
+        AnyResponse, BufSerTree, CacheKey, FirstLevel, FullTreeQuery, JsSerTree, ManFileHandle,
+        ResCvp, Serve, TreeBasisState, TreeResponse, TreeSpec, WT,
     },
     prune::{cut_tree, prune, prune_wide},
 };
-use dmove::{
-    para::{set_and_notify, wait_for_data_with_taker},
-    Entity, UnsignedNumber,
-};
-use hashbrown::hash_map::Entry;
+use dmove::{para::set_and_notify, Entity, UnsignedNumber};
 use rankless_rs::{
     agg_tree::{HeapIterator, MinHeap, SortedRecord, Updater},
     common::{read_buf_path, write_buf_path, NET},
@@ -59,19 +55,14 @@ pub type IteratorRootEtype<'a, Pit> = <<Pit as PartitioningIterator<'a>>::Root a
 
 type SrHeap<'a, S> = MinHeap<StackFr<<S as PartitioningIterator<'a>>::StackBasis>>;
 
-enum Progress {
-    Wait(BoolCvp),
-    Calculate,
-}
-
 pub struct TreeMakingRun<'a, TM> {
     params: TreeMakingParams<'a>,
     p: PhantomData<TM>,
 }
 
-// Removes the in-progress entry and wakes waiters on all exits, including panics
-struct InProgressGuard<'a> {
-    map: &'a Mutex<InProgressMap>,
+// Releases a worker's claim on the tree it builds on all exits, including panics.
+struct ClaimGuard<'a> {
+    state: &'a TreeBasisState,
     ck: CacheKey,
 }
 
@@ -130,23 +121,9 @@ pub trait PartitioningIterator<'a>: Iterator<Item = StackFr<Self::StackBasis>> +
     }
 }
 
-impl Progress {
-    fn from_e(value: &Mutex<InProgressMap>, fq: &FullTreeQuery) -> Self {
-        match value.lock().unwrap().entry(fq.ck.clone()) {
-            Entry::Vacant(e) => {
-                e.insert(BoolCvp::default());
-                Progress::Calculate
-            }
-            Entry::Occupied(cv) => Progress::Wait(cv.get().clone()),
-        }
-    }
-}
-
-impl Drop for InProgressGuard<'_> {
+impl Drop for ClaimGuard<'_> {
     fn drop(&mut self) {
-        if let Some(cvp) = self.map.lock().unwrap().remove(&self.ck) {
-            set_and_notify(cvp, Some(()));
-        }
+        self.state.release(&self.ck);
     }
 }
 
@@ -191,29 +168,27 @@ where
     CollT<PartIteratorStackElement<'a, TMK>>: Into<BufSerTree>,
     TMK::StackBasis: StackBasis<TopTree = TMK::CT, SortedRec = TMK::SR>,
 {
+    // A query whose tree another worker is building is parked on it and frees this worker; the
+    // claim's release requeues it, to read the cached tree.
     pub fn run(mut self) {
         println!("requested entity: {}", self.params.fq);
-        loop {
-            let now = Instant::now();
-            if let Some(resp) = self.load_cached(self.params.fq.serve) {
-                self.tlog("loaded and sent cache", now.elapsed());
-                set_and_notify(self.params.res_cvp.clone(), Some(resp));
-                return;
-            }
-            if !self.is_cacheable() {
-                // no file will ever appear, so waiting on an in-progress compute is pointless
-                return self.fill_by_years();
-            }
-            match Progress::from_e(&self.params.state.in_progress, &self.params.fq) {
-                Progress::Calculate => {
-                    let _guard = InProgressGuard {
-                        map: &self.params.state.in_progress,
-                        ck: self.params.fq.ck.clone(),
-                    };
-                    return self.fill_by_years();
-                }
-                Progress::Wait(cvp) => wait_for_data_with_taker(cvp, |_| ()),
-            }
+        let now = Instant::now();
+        if let Some(resp) = self.load_cached(self.params.fq.serve) {
+            self.tlog("loaded and sent cache", now.elapsed());
+            set_and_notify(self.params.res_cvp.clone(), Some(resp));
+            return;
+        }
+        if !self.is_cacheable() {
+            // no file will ever appear, so parking on an in-progress compute is pointless
+            return self.fill_by_years();
+        }
+        let state = self.params.state;
+        if state.claim(&self.params.fq, &self.params.res_cvp) {
+            let _guard = ClaimGuard {
+                state,
+                ck: self.params.fq.ck.clone(),
+            };
+            self.fill_by_years();
         }
     }
 
