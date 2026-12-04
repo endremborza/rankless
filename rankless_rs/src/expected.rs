@@ -26,6 +26,15 @@ pub struct ExpectedTable {
     totals: Box<[f32]>,
 }
 
+// What one pass over the citation links yields: the table; each subfield's share of all citations
+// by the citing paper's subfields, a paper in several counting for each; and every citation link by
+// the citing paper's year.
+pub struct CitationPass {
+    pub table: ExpectedTable,
+    pub citing_shares: Box<[f32]>,
+    pub citations: [u32; N_YEARS],
+}
+
 // Citation sums and paper counts by group, the raw material of the means.
 struct Counts {
     sf_year: Vec<f64>,
@@ -37,14 +46,13 @@ struct Counts {
 
 impl ExpectedTable {
     /// `years[w]` is work `w`'s year index, `subfields(w)` its subfields, `citing(w)` the works
-    /// citing it; ids are positions in `years`. Also returns each subfield's share of all
-    /// citations by the citing paper's subfields, a paper in several counting for each.
+    /// citing it; ids are positions in `years`.
     pub fn build<'a, S, W>(
         n_sf: usize,
         years: &[u8],
         subfields: impl Fn(usize) -> &'a [S] + Sync,
         citing: impl Fn(usize) -> &'a [W] + Sync,
-    ) -> (Self, Box<[f32]>)
+    ) -> CitationPass
     where
         S: UnsignedNumber + 'a,
         W: UnsignedNumber + 'a,
@@ -77,7 +85,16 @@ impl ExpectedTable {
             .iter()
             .map(|n| if links > 0.0 { (n / links) as f32 } else { 0.0 })
             .collect();
-        (Self::from_counts(n_sf, &counts), shares)
+        let citations = std::array::from_fn(|t| {
+            (0..N_YEARS)
+                .map(|p| counts.year[p * N_YEARS + t])
+                .sum::<f64>() as u32
+        });
+        CitationPass {
+            table: Self::from_counts(n_sf, &counts),
+            citing_shares: shares,
+            citations,
+        }
     }
 
     /// The table as stored: its citing-year series, subfield row by subfield row, each row's
@@ -268,9 +285,15 @@ mod tests {
                 _ => vec![],
             })
             .collect();
-        let (t, shares) = ExpectedTable::build(2, &years, |w| &sfs[w][..], |w| &citing[w][..]);
-        assert_eq!(&shares[..], &[0.0, 0.0]);
-        (t, n_citing as f64 / cited as f64)
+        let pass = ExpectedTable::build(2, &years, |w| &sfs[w][..], |w| &citing[w][..]);
+        assert_eq!(&pass.citing_shares[..], &[0.0, 0.0]);
+        let mut citations = [0; N_YEARS];
+        citations[12] = n_citing as u32;
+        assert_eq!(
+            pass.citations, citations,
+            "every link once, in its citing year"
+        );
+        (pass.table, n_citing as f64 / cited as f64)
     }
 
     #[test]
@@ -298,8 +321,8 @@ mod tests {
         let years = [0u8, 1, 1];
         let sfs: [&[u16]; 3] = [&[0], &[1], &[0, 1]];
         let citing: [&[u32]; 3] = [&[1, 2], &[], &[]];
-        let (_, shares) = ExpectedTable::build(2, &years, |w| sfs[w], |w| citing[w]);
-        assert_eq!(&shares[..], &[0.5, 1.0]);
+        let pass = ExpectedTable::build(2, &years, |w| sfs[w], |w| citing[w]);
+        assert_eq!(&pass.citing_shares[..], &[0.5, 1.0]);
     }
 
     #[test]

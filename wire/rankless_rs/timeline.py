@@ -2,16 +2,40 @@
 
 from __future__ import annotations
 
-from typing import Final, TypedDict
+from typing import Final, Literal, TypedDict
 
 
-TIMELINE: Final[TimelineSpec] = {"evidence": 300.0, "halfWindow": 1, "nPeers": 3, "peerBlocks": 4, "peerYears": 20}
+TIMELINE: Final[TimelineSpec] = {"distantPeers": 2, "evidence": 300.0, "firstYear": 1970, "halfWindow": 1, "hitEvidence": 20.0, "nFieldLines": 5, "nFields": 10, "nPeers": 3, "nRankedPeers": 10, "openYear": 1990, "peerBlocks": 4, "peerYears": 20, "tiePull": 1.5, "tieSizeRatio": 2.0}
 TIMELINE_PEERS_ID: Final = "timeline_peers"
 
 
 class TimelineSpec(TypedDict):
+    distantPeers: int
     evidence: float
+    firstYear: int
     halfWindow: int
+    hitEvidence: float
+    nFieldLines: int
+    nFields: int
     nPeers: int
+    nRankedPeers: int
+    openYear: int
     peerBlocks: int
     peerYears: int
+    tiePull: float
+    tieSizeRatio: float
+
+
+type TimelineMeasure = Literal["vsExpected", "hitRate", "papers", "citations", "hits", "fields"]
+
+
+type ShareBase = Literal["world", "country"]
+
+
+type TimelineGroup = Literal["efficiency", "volume", "fields"]
+
+
+type TimelineView = Literal["lines", "ranks"]
+
+
+type RankScope = Literal["peers", "world", "country"]

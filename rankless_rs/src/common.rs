@@ -76,6 +76,8 @@ pub struct TimelineMarker;
 pub struct TimelineHitsMarker;
 pub struct TimelinePeerMarker;
 pub struct WorldTimelineMarker;
+pub struct WorldCitationsMarker;
+pub struct FieldTimelineMarker;
 pub struct ScoreEraMarker;
 
 pub struct EmptyAttributeEntity<T> {

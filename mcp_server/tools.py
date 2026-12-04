@@ -157,7 +157,7 @@ async def get_methodology() -> dict:
     Top-N means and the recent h-indices; `yearlyCounts` is the first and last
     year with yearly counts, the bounds of a year window. `steadying` is the
     pad a citations-vs.-expected ratio or a steadied share is counted with, and `timeline`
-    parametrizes the institution, country and source timelines. `texts` states
+    parametrizes the institution, country, source and field timelines. `texts` states
     the paper score, the hit paper, citations vs. expected, steadying, the credit
     share and the timeline metrics in words, each by its `id`, filled from those
     values. Explain what a number counts from this, never from memory; its values

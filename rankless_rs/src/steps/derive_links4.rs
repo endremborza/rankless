@@ -10,8 +10,10 @@ use crate::{
         reverse_id, CitRankLadderMarker, CreditEarnersMarker, EmptyAttributeEntity, HIndexMarker,
         HIndexSinceMarker, HitWorkMarker, MainWorkMarker, NumberedEntity, ScoreEraMarker,
         ScoredPaperCountMarker, TimelineHitsMarker, TimelineMarker, TimelinePeerMarker,
-        TopMeanPaperScoreMarker, TotalPaperScoreMarker, WorldTimelineMarker, NET,
+        TopMeanPaperScoreMarker, TotalPaperScoreMarker, WorldCitationsMarker, WorldTimelineMarker,
+        NET,
     },
+    country_ties::tied_peers,
     expected::N_YEARS,
     gen::{
         a1_entity_mapping::{Authors, Countries, Institutions, Sources, Subfields, Topics, Works},
@@ -34,7 +36,8 @@ use crate::{
         },
     },
     timeline::{
-        peer_embedding, TimelineRec, WorldTimeline, YearCounts, N_TIMELINE_PEERS, PEER_DIMS,
+        peer_embedding, recent_papers, TimelineRec, WorldTimeline, YearCounts, N_TIMELINE_PEERS,
+        PEER_DIMS,
     },
     CiteCountMarker, NameExtensionMarker, NameMarker, PeerMarker, QuickestBox, QuickestNumbered,
     ReadIter, SemanticIdMarker, Stowage, N_PEERS,
@@ -224,13 +227,17 @@ fn score_roots(stowage: &Stowage, citations: &[ET<WorkCitingCounts>], years: &[E
             let hits = score_root::<Institutions>(stowage, cols, true);
             let countries = stowage.get_entity_interface::<InstCountries, QuickestBox>();
             let pools = countries.iter().map(|c| c.to_usize()).collect();
-            timeline_root::<Institutions>(stowage, hits, TimelinePeers::Pooled(Some(pools)));
+            timeline_root::<Institutions>(stowage, hits, TimelinePeers::Pooled(pools));
         });
         s.spawn(|| {
             let hits = score_root::<Countries>(stowage, cols, true);
-            timeline_root::<Countries>(stowage, hits, TimelinePeers::Pooled(None));
+            timeline_root::<Countries>(stowage, hits, TimelinePeers::Tied);
         });
-        s.spawn(|| score_root::<Subfields>(stowage, cols, true));
+        s.spawn(|| {
+            let hits = score_root::<Subfields>(stowage, cols, true);
+            let peers = stowage.get_marked_interface::<Subfields, PeerMarker, QuickestBox>();
+            timeline_root::<Subfields>(stowage, hits, TimelinePeers::Among(peers));
+        });
         s.spawn(|| world_timeline(stowage, cols));
         let hits = score_root::<Sources>(stowage, cols, true);
         let peers = stowage.get_marked_interface::<Sources, PeerMarker, QuickestBox>();
@@ -297,11 +304,16 @@ where
     hits
 }
 
-// Where a timeline root's peers come from: searched among the entities with a page, within each
-// one's pool where there are pools, or picked from each entity's stored peers, which match a source's
-// fields where no single subfield does.
+// A root that picks its timeline peers from its stored peers has as many to pick from.
+const _: () = assert!(N_TIMELINE_PEERS <= N_PEERS);
+
+// Where a timeline root's peers come from: searched among the entities with a page within each
+// one's pool, picked by `COUNTRY_TIES` and output among every country with a
+// page, or picked from each entity's stored peers, which match a source's fields where no single
+// subfield does and a field's citing fields.
 enum TimelinePeers<E: NumberedEntity> {
-    Pooled(Option<Box<[usize]>>),
+    Pooled(Box<[usize]>),
+    Tied,
     Among(Box<[[NET<E>; N_PEERS]]>),
 }
 
@@ -322,18 +334,31 @@ where
         pools: None,
         root: PhantomData,
     };
+    let sems = || stowage.get_entity_interface::<MAA<E, SemanticIdMarker>, ReadIter>();
     let peers = match source {
         TimelinePeers::Pooled(pools) => {
             // Pool 0 is an institution without a country, which has none to search within.
-            let pooled = |i: usize| pools.as_ref().map_or(true, |p| p[i] != 0);
-            let filter: Vec<bool> = stowage
-                .get_entity_interface::<MAA<E, SemanticIdMarker>, ReadIter>()
+            let filter: Vec<bool> = sems()
                 .enumerate()
-                .map(|(i, sem)| !sem.is_empty() && pooled(i))
+                .map(|(i, sem)| !sem.is_empty() && pools[i] != 0)
                 .collect();
-            ctx.pools = pools;
+            ctx.pools = Some(pools);
             let papers: Vec<u32> = recs.iter().map(|r| r.papers.iter().sum()).collect();
             peers::nearest_peers::<PEER_DIMS, N_TIMELINE_PEERS, _, _>(&ctx, &filter, &papers)
+        }
+        TimelinePeers::Tied => {
+            let sems: Vec<String> = sems().collect();
+            let has_page: Vec<bool> = sems.iter().map(|s| !s.is_empty()).collect();
+            let sizes: Vec<f64> = recs
+                .iter()
+                .map(|r| f64::from(recent_papers(&r.papers)))
+                .collect();
+            tied_peers::<N_TIMELINE_PEERS>(&sems, &has_page, &sizes, |a, b| {
+                ctx.pair_distance(a, b).sqrt()
+            })
+            .into_iter()
+            .map(|row| row.map(NET::<E>::from_usize))
+            .collect()
         }
         TimelinePeers::Among(candidates) => peers::nearest_among(&ctx, &candidates),
     };
@@ -341,10 +366,12 @@ where
     stowage.ditf::<TimelineHitsMarker, E, _>(hits, "timeline-hits");
 }
 
-// The world's papers and hit papers by publication year, one record on `Years`.
+// The world's papers and hit papers by publication year beside its citations by citing year from
+// `derive_links2`, one record on `Years`.
 fn world_timeline(stowage: &Stowage, cols: &ScoreCols) {
     let mut world = WorldTimeline {
         papers: [0; N_YEARS],
+        citations: stowage.get_marked_interface::<Years, WorldCitationsMarker, QuickestBox>()[0],
         hits: [0; N_YEARS],
     };
     for w in 0..cols.years.len() {

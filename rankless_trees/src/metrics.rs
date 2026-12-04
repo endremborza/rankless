@@ -24,10 +24,7 @@ use rankless_rs::{
             N_AFF_COUNTRIES,
         },
     },
-    timeline::{
-        TIMELINE_HIT_SHARE_TEXTS, TIMELINE_PAPER_SHARE_TEXTS, TIMELINE_PEERS_TEXTS,
-        TIMELINE_VS_EXPECTED_TEXTS,
-    },
+    timeline::TIMELINE_TEXTS,
 };
 use serde::Serialize;
 use wiretypes::wire;
@@ -985,12 +982,9 @@ pub fn methodology_texts() -> Vec<ItemTexts> {
         VS_EXPECTED_TEXTS,
         STEADYING_TEXTS,
         CREDIT_SHARE_TEXTS,
-        TIMELINE_VS_EXPECTED_TEXTS,
-        TIMELINE_PAPER_SHARE_TEXTS,
-        TIMELINE_HIT_SHARE_TEXTS,
-        TIMELINE_PEERS_TEXTS,
     ]
     .iter()
+    .chain(&TIMELINE_TEXTS)
     .map(|t: &Texts| ItemTexts {
         id: t.id,
         texts: MetricTexts::fill(t.label, t.header, t.meaning, t.rationale, &vars),

@@ -425,6 +425,7 @@ pub fn text_vars() -> Vec<(&'static str, String)> {
         "counted as if it had also drawn {} more citations, exactly as many as expected",
         decimal(STEADYING.citations)
     );
+    let timeline_window = (2 * TIMELINE.half_window + 1).to_string();
     vec![
         ("top_share", percent(p.top_share)),
         ("w_sf_year", percent(p.w_sf_year)),
@@ -443,13 +444,35 @@ pub fn text_vars() -> Vec<(&'static str, String)> {
             "vs_expected_all_time",
             "The citations the entity's papers received over what papers of the same fields and ages usually receive in the same years".to_string(),
         ),
-        (
-            "timeline_window",
-            (2 * TIMELINE.half_window + 1).to_string(),
-        ),
+        ("timeline_window", timeline_window.clone()),
         ("timeline_evidence", decimal(TIMELINE.evidence)),
+        ("timeline_hit_evidence", decimal(TIMELINE.hit_evidence)),
+        ("timeline_fields", TIMELINE.n_fields.to_string()),
         ("timeline_peers", TIMELINE.n_peers.to_string()),
+        ("timeline_ranked_peers", TIMELINE.n_ranked_peers.to_string()),
         ("timeline_peer_years", TIMELINE.peer_years.to_string()),
+        ("timeline_distant_peers", TIMELINE.distant_peers.to_string()),
+        ("timeline_first_year", TIMELINE.first_year.to_string()),
+        ("timeline_open_year", TIMELINE.open_year.to_string()),
+        (
+            "timeline_hit_share_gate",
+            format!(
+                "Each line starts in the first year whose {timeline_window} years around it hold {} of its hit papers.",
+                decimal(TIMELINE.hit_evidence)
+            ),
+        ),
+        (
+            "timeline_hits_settling",
+            "Hit papers of the latest years are still being made, sooner in some fields than in others.".to_string(),
+        ),
+        (
+            "timeline_uncited",
+            format!(
+                "A work counts once it has drawn {} citation{}, so the latest year or two lack the works that have yet to, most in slowly cited fields.",
+                WORK_SCREEN.min_citations,
+                if WORK_SCREEN.min_citations == 1 { "" } else { "s" }
+            ),
+        ),
     ]
 }
 
@@ -526,7 +549,7 @@ pub fn mean_of(counts: impl Iterator<Item = u32>) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::timeline::{TimelineMetric, TIMELINE_PEERS_TEXTS};
+    use crate::timeline::TIMELINE_TEXTS;
 
     #[test]
     fn the_bar_round_trips_to_its_unit_and_overflow_fails() {
@@ -673,16 +696,14 @@ mod tests {
     #[test]
     fn the_methodology_texts_resolve_every_placeholder() {
         let vars = text_vars();
-        let timeline = TimelineMetric::ALL.map(|m| *m.texts());
         let texts = [
             PAPER_SCORE_TEXTS,
             HIT_PAPER_TEXTS,
             VS_EXPECTED_TEXTS,
             STEADYING_TEXTS,
             CREDIT_SHARE_TEXTS,
-            TIMELINE_PEERS_TEXTS,
         ];
-        for t in texts.into_iter().chain(timeline) {
+        for t in texts.into_iter().chain(TIMELINE_TEXTS) {
             for text in [t.label, t.meaning, t.rationale.unwrap_or("")] {
                 assert!(!fill(text, &vars).contains('{'), "{}: {text}", t.id);
             }

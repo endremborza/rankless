@@ -1,6 +1,13 @@
 use std::{
-    array, cmp::Ordering, fmt::Debug, hash::Hash, io, iter::Enumerate, mem::replace,
-    ops::AddAssign, sync::Arc,
+    array,
+    cmp::Ordering,
+    fmt::Debug,
+    hash::Hash,
+    io,
+    iter::Enumerate,
+    mem::replace,
+    ops::{AddAssign, Range},
+    sync::Arc,
 };
 
 use dmove::{
@@ -15,12 +22,13 @@ use tqdm::{Iter, Tqdm};
 use crate::{
     common::{
         init_empty_slice, BeS, CitSubfieldsArrayMarker, CitingShareMarker, CreditEarnersMarker,
-        ExpectedEraMarker, ExpectedTableMarker, ExpectedTotalMarker, InstRelMarker, MainWorkMarker,
-        NumberedEntity, QuickAttPair, QuickMap, RefSubfieldsArrayMarker,
-        SharedCreditImpactEraMarker, SharedCreditImpactTotalMarker, TimelineMarker,
-        Top15AuthorMarker, Top3AffCountryMarker, TopJournalMarker, TopNCitingSfMarker,
-        TopNCitingTopicMarker, TopNPaperSfMarker, TopNPaperTopicMarker, WorkLoader,
-        YearCentroidMarker, YearlyCitationsMarker, YearlyPapersMarker, NET,
+        ExpectedEraMarker, ExpectedTableMarker, ExpectedTotalMarker, FieldTimelineMarker,
+        InstRelMarker, MainWorkMarker, NumberedEntity, QuickAttPair, QuickMap,
+        RefSubfieldsArrayMarker, SharedCreditImpactEraMarker, SharedCreditImpactTotalMarker,
+        TimelineMarker, Top15AuthorMarker, Top3AffCountryMarker, TopJournalMarker,
+        TopNCitingSfMarker, TopNCitingTopicMarker, TopNPaperSfMarker, TopNPaperTopicMarker,
+        WorkLoader, WorldCitationsMarker, YearCentroidMarker, YearlyCitationsMarker,
+        YearlyPapersMarker, NET,
     },
     expected::{ExpectedTable, N_YEARS},
     gen::{
@@ -38,7 +46,7 @@ use crate::{
         a1_entity_mapping::{Qs, Years},
         derive_links1::{invert_links_sorted, InvertedMultiLink},
     },
-    timeline::{TimelineRec, YearScores},
+    timeline::{TimelineRec, YearCounts, YearScores},
     CiteCountMarker, QuickestBox, ReadIter, Stowage,
 };
 
@@ -54,7 +62,12 @@ pub const MIN_YEAR: usize = MAX_YEAR - ERA_SIZE + 1;
 // quality leads but a real body of work overtakes a single placement in a higher-quality journal.
 pub const JOURNAL_COUNT_BETA: f64 = 0.5;
 // The roots whose impact records cover every indexed year, not only the era.
-pub const TIMELINE_ROOTS: [&str; 3] = [Institutions::NAME, Countries::NAME, Sources::NAME];
+pub const TIMELINE_ROOTS: [&str; 4] = [
+    Institutions::NAME,
+    Countries::NAME,
+    Sources::NAME,
+    Subfields::NAME,
+];
 
 pub type EraRec = [u32; ERA_SIZE];
 pub type EraScores = [f32; ERA_SIZE];
@@ -119,9 +132,11 @@ struct ExtensionContainer<E: NumberedEntity> {
 
 // One entity's papers and citations by year and the citations its papers were expected to draw, as
 // they accumulate over the year indices from `from` on (every year for a timeline root, the era
-// otherwise), with the shared-credit sums of a root that shares credit; then the records of every
-// entity pushed so far. The sums run in f64, since an f32 sum of a large entity's papers stops
-// absorbing the small ones; the records are f32.
+// otherwise), with the shared-credit sums of a root that shares credit and a country's papers by
+// subfield and publication year (every paper whole in each of its subfields); then the records of
+// every entity pushed so far, a country's papers by field as the `field_rows` of `field-timeline`.
+// The sums run in f64, since an f32 sum of a large entity's papers stops absorbing the small ones;
+// the records are f32.
 struct ImpactAcc {
     from: usize,
     papers: Vec<u32>,
@@ -129,12 +144,14 @@ struct ImpactAcc {
     expected: Vec<f64>,
     expected_total: f64,
     shared_credit: Option<SharedCreditAcc>,
+    field_papers: Option<Vec<YearCounts>>,
     scratch: Vec<f32>,
     yearly_papers: Vec<EraRec>,
     yearly_citations: Vec<EraRec>,
     expected_eras: Vec<EraScores>,
     expected_totals: Vec<f32>,
     timelines: Vec<TimelineRec>,
+    field_timelines: Vec<YearCounts>,
 }
 
 struct SharedCreditAcc {
@@ -352,7 +369,7 @@ where
             top_authors: TopAuthorsRelExtender::new(),
             rels: Vec::new(),
             rel_map_rec: HashMap::new(),
-            impact: ImpactAcc::new(TIMELINE_ROOTS.contains(&E::NAME), E::SHARED_AMONG.is_some()),
+            impact: ImpactAcc::new::<E>(),
         }
     }
 
@@ -476,8 +493,12 @@ where
 }
 
 impl ImpactAcc {
-    fn new(timeline: bool, shares_credit: bool) -> Self {
-        let from = if timeline { 0 } else { MIN_YEAR };
+    fn new<E: CreditSharing>() -> Self {
+        let from = if TIMELINE_ROOTS.contains(&E::NAME) {
+            0
+        } else {
+            MIN_YEAR
+        };
         let span = N_YEARS - from;
         Self {
             from,
@@ -485,7 +506,7 @@ impl ImpactAcc {
             citations: vec![0; span],
             expected: vec![0.0; span],
             expected_total: 0.0,
-            shared_credit: shares_credit.then(|| SharedCreditAcc {
+            shared_credit: E::SHARED_AMONG.is_some().then(|| SharedCreditAcc {
                 observed: vec![0.0; span],
                 expected: vec![0.0; span],
                 observed_total: 0.0,
@@ -493,12 +514,14 @@ impl ImpactAcc {
                 eras: Vec::new(),
                 totals: Vec::new(),
             }),
+            field_papers: (E::NAME == Countries::NAME).then(|| vec![[0; N_YEARS]; Subfields::N]),
             scratch: vec![0.0; span],
             yearly_papers: Vec::new(),
             yearly_citations: Vec::new(),
             expected_eras: Vec::new(),
             expected_totals: Vec::new(),
             timelines: Vec::new(),
+            field_timelines: Vec::new(),
         }
     }
 
@@ -515,6 +538,11 @@ impl ImpactAcc {
             .and_then(|i| self.papers.get_mut(i))
         {
             *n += 1;
+        }
+        if let Some(f) = &mut self.field_papers {
+            for sf in sfs {
+                f[sf.to_usize()][year] += 1;
+            }
         }
         let all_time = f64::from(table.paper(sfs, year, self.from, &mut self.scratch));
         for (e, &x) in self.expected.iter_mut().zip(&self.scratch) {
@@ -567,6 +595,10 @@ impl ImpactAcc {
                 expected: array::from_fn(|i| self.expected[i] as f32),
             });
         }
+        if let Some(f) = &mut self.field_papers {
+            self.field_timelines.extend_from_slice(f);
+            f.fill([0; N_YEARS]);
+        }
         self.papers.fill(0);
         self.citations.fill(0);
         self.expected.fill(0.0);
@@ -586,6 +618,9 @@ impl ImpactAcc {
         }
         if self.from == 0 {
             stowage.ditf::<TimelineMarker, E, _>(self.timelines, "timeline");
+        }
+        if self.field_papers.is_some() {
+            stowage.ditf::<FieldTimelineMarker, E, _>(self.field_timelines, "field-timeline");
         }
     }
 }
@@ -931,6 +966,12 @@ impl IRelAdder for Authors {
     }
 }
 
+/// The rows of `field-timeline` holding a country's papers in each subfield by publication year, in
+/// subfield order.
+pub fn field_rows(country: usize) -> Range<usize> {
+    country * Subfields::N..(country + 1) * Subfields::N
+}
+
 pub fn main(stowage: Stowage) -> io::Result<()> {
     let sqy = stowage.get_entity_interface::<SourceYearQs, QuickMap>();
     let w_sources = stowage.get_entity_interface::<WorkSources, ReadIter>();
@@ -964,18 +1005,20 @@ pub fn main(stowage: Stowage) -> io::Result<()> {
         .collect();
 
     let mut cd = CiteDeriver::new(stowage, w_top_source, &sf_inverter.data);
-    let (expected, citing_shares) = ExpectedTable::build(
+    let pass = ExpectedTable::build(
         Subfields::N,
         &cd.backends.year,
         |w| cd.backends.wsubfields.get(&w).unwrap(),
         |w| cd.backends.wciting.get(&w).unwrap(),
     );
-    let series: Vec<YearScores> = expected.series().map(|s| s.try_into().unwrap()).collect();
+    let series: Vec<YearScores> = pass.table.series().map(|s| s.try_into().unwrap()).collect();
     cd.stowage
         .ditf::<ExpectedTableMarker, Years, _>(series, "expected-citations");
     cd.stowage
-        .ditf::<CitingShareMarker, Subfields, _>(citing_shares.into_vec(), "citing-share");
-    cd.expected = Some(expected);
+        .ditf::<CitingShareMarker, Subfields, _>(pass.citing_shares.into_vec(), "citing-share");
+    cd.stowage
+        .ditf::<WorldCitationsMarker, Years, _>(vec![pass.citations], "world-citations");
+    cd.expected = Some(pass.table);
     cd.credit_earners = work_credit_earners(&cd.backends, &cd.wcountries);
     cd.stowage
         .declare_iter::<FixAttBuilder, _, _, Works, CreditEarnersMarker>(

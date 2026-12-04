@@ -4,15 +4,15 @@ use crate::io::{AttributeLabel, WT};
 use rankless_rs::{
     common::{
         reverse_id, BeS, CitRankLadderMarker, CitSubfieldsArrayMarker, CitingShareMarker,
-        ExpectedEraMarker, ExpectedTotalMarker, HIndexMarker, HIndexSinceMarker, HitWorkMarker,
-        MainEntity, MainWorkMarker, MarkedBackendLoader, MmapBox, NumberedEntity, QuickAttPair,
-        QuickMap, QuickestBox, QuickestVBox, RefSubfieldsArrayMarker, ScoreEraMarker,
-        ScoredPaperCountMarker, SharedCreditImpactEraMarker, SharedCreditImpactTotalMarker,
-        Stowage, TimelineHitsMarker, TimelineMarker, TimelinePeerMarker, Top15AuthorMarker,
-        Top3AffCountryMarker, TopJournalMarker, TopMeanPaperScoreMarker, TopNCitingSfMarker,
-        TopNCitingTopicMarker, TopNPaperSfMarker, TopNPaperTopicMarker, TotalPaperScoreMarker,
-        WorkLoader, WorldTimelineMarker, YearCentroidMarker, YearlyCitationsMarker,
-        YearlyPapersMarker, NET,
+        ExpectedEraMarker, ExpectedTotalMarker, FieldTimelineMarker, HIndexMarker,
+        HIndexSinceMarker, HitWorkMarker, MainEntity, MainWorkMarker, MarkedBackendLoader, MmapBox,
+        NumberedEntity, QuickAttPair, QuickMap, QuickestBox, QuickestVBox, RefSubfieldsArrayMarker,
+        ScoreEraMarker, ScoredPaperCountMarker, SharedCreditImpactEraMarker,
+        SharedCreditImpactTotalMarker, Stowage, TimelineHitsMarker, TimelineMarker,
+        TimelinePeerMarker, Top15AuthorMarker, Top3AffCountryMarker, TopJournalMarker,
+        TopMeanPaperScoreMarker, TopNCitingSfMarker, TopNCitingTopicMarker, TopNPaperSfMarker,
+        TopNPaperTopicMarker, TotalPaperScoreMarker, WorkLoader, WorldTimelineMarker,
+        YearCentroidMarker, YearlyCitationsMarker, YearlyPapersMarker, NET,
     },
     env_consts::START_YEAR,
     expected::N_YEARS,
@@ -38,7 +38,9 @@ use rankless_rs::{
         a1_entity_mapping::{YearInterface, Years},
         a2_init_atts::OrcidType,
         derive_links1::CountryInsts,
-        derive_links2::{EraRec, EraScores, SharedCreditImpactEra, SharedCreditImpactTotal},
+        derive_links2::{
+            field_rows, EraRec, EraScores, SharedCreditImpactEra, SharedCreditImpactTotal,
+        },
     },
     timeline::{TimelineRec, WorldTimeline, YearCounts, N_TIMELINE_PEERS},
     CiteCountMarker, NameExtensionMarker, NameMarker, PeerMarker, ReadFixIter, SemanticIdMarker,
@@ -162,11 +164,12 @@ pub struct SharedCreditImpactColumns {
 }
 
 // A timeline root's yearly sums and the entities its timeline is drawn beside, read one entity at a
-// time.
+// time, and the countries' papers by field.
 pub struct TimelineColumns {
     pub recs: MmapSlice<TimelineRec>,
     pub hits: MmapSlice<YearCounts>,
     pub peers: Box<[[u32; N_TIMELINE_PEERS]]>,
+    fields: Option<MmapSlice<YearCounts>>,
 }
 
 // Where a root's entities take their country from: a country is its own; an institution stands in
@@ -440,6 +443,7 @@ fn load_root_columns(stow: &Stowage) -> RootColumnMap {
                     .iter()
                     .map(|row| row.map(|e| e.to_usize() as u32))
                     .collect(),
+                fields: None,
             }
         };
     }
@@ -549,7 +553,12 @@ fn load_root_columns(stow: &Stowage) -> RootColumnMap {
                 c.score_era =
                     Some(stow.get_marked_interface::<Countries, ScoreEraMarker, MmapBox>());
                 c.shared_credit_impact = shared_credit_impact!(Countries);
-                c.timeline = Some(timeline_columns!(Countries));
+                c.timeline = Some(TimelineColumns {
+                    fields: Some(
+                        stow.get_marked_interface::<Countries, FieldTimelineMarker, MmapBox>(),
+                    ),
+                    ..timeline_columns!(Countries)
+                });
                 c.top_means = Some(load!(Countries, TopMeanPaperScoreMarker));
                 c.population = Some(stow.get_entity_interface::<CountryPopulations, QuickestBox>());
                 (Countries::NAME, c)
@@ -564,6 +573,7 @@ fn load_root_columns(stow: &Stowage) -> RootColumnMap {
             sc.spawn(|| {
                 let mut c = cols!(Subfields, topics);
                 c.h_since = Some(load!(Subfields, HIndexSinceMarker));
+                c.timeline = Some(timeline_columns!(Subfields));
                 (Subfields::NAME, c)
             }),
             sc.spawn(|| (HitPapers::NAME, cols!(HitPapers))),
@@ -614,6 +624,15 @@ where
     pub fn into_stats_entry(self, full_cc: f64) -> (String, Box<[AttributeLabel]>) {
         let names: Box<[Arc<str>]> = (&self.names).into();
         make_stats_entry_arc::<E>(&names, &[], &self.ccounts, full_cc)
+    }
+}
+
+impl TimelineColumns {
+    // A country's papers in each subfield by publication year, in subfield order; None for another
+    // root.
+    pub fn fields_of(&self, country: usize) -> Option<Vec<YearCounts>> {
+        let fields = self.fields.as_ref()?;
+        Some(field_rows(country).map(|r| fields.row(r)).collect())
     }
 }
 
@@ -741,6 +760,7 @@ impl Getters {
             citing_share: Vec::new().into(),
             world_timeline: WorldTimeline {
                 papers: [0; N_YEARS],
+                citations: [0; N_YEARS],
                 hits: [0; N_YEARS],
             },
             // Work `w` is of year `w`, the last year holding every later work.

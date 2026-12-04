@@ -15,11 +15,17 @@ use rankless_rs::{
         a1_entity_mapping::{RawYear, YearInterface},
         derive_links2::{EraRec, TIMELINE_ROOTS},
     },
-    timeline::{first_year, TimelineMetric, YearSums},
+    timeline::{
+        first_year, largest_fields, RankScope, ShareBase, TimelineBases, TimelineGroup,
+        TimelineMeasure, TimelineMetric, TimelineSeriesSpec, TimelineView, YearCohort, YearSums,
+        COUNTRY_TIMELINE, INSTITUTION_TIMELINE, SOURCE_TIMELINE, SUBFIELD_TIMELINE, TIMELINE,
+    },
 };
 use rankless_trees::{
     extensions::DistinctionText,
-    interfacing::{Getters, RootColumns, RootInterfaceable, RootInterfaces, ServerGetters},
+    interfacing::{
+        Getters, RootColumns, RootInterfaceable, RootInterfaces, ServerGetters, TimelineColumns,
+    },
     io::{TreeRunManager, WT},
     metrics::{self, Arg, Kind, MetricDecl, Value, ValueType, ERA, METRICS},
     AttributeLabelUnion,
@@ -73,6 +79,18 @@ pub(crate) struct NameState {
 // Response ids in descending order of every parameter-free global number but citations (the
 // response array itself), keyed by metric id; ties keep citation order.
 pub(crate) struct Orderings(HashMap<&'static str, Box<[u32]>>);
+
+// What one timeline answer is built around: the root and entity, its first plotted year, an
+// institution's country and the entity's timeline peers.
+struct TimelinePage<'a> {
+    root_type: &'static str,
+    dm_id: usize,
+    from: usize,
+    country: Option<usize>,
+    peers: Vec<usize>,
+    gets: &'a Getters,
+    satts: &'a AttributeLabelUnion,
+}
 
 pub(crate) trait IsTop: RootInterfaceable + Sized {
     fn is_top(_sr: &SearchResult) -> bool {
@@ -179,9 +197,8 @@ pub(crate) fn serializable_ext(
     }
 }
 
-// A timeline root's metrics from its first plotted year on, each with the entity's line, its
-// country's for an institution's citations vs. expected, and its timeline peers'; None for another
-// root.
+// A timeline root's series from its first plotted year on, in the order its page offers them (see
+// `TimelinePage::series`). None for another root.
 pub(crate) fn timeline(
     etype: &str,
     dm_id: usize,
@@ -190,74 +207,73 @@ pub(crate) fn timeline(
 ) -> Option<TimelineResp> {
     let &root_type = TIMELINE_ROOTS.iter().find(|&&r| r == etype)?;
     let tl = gets.columns_for(root_type)?.timeline.as_ref()?;
-    let from = first_year(&tl.recs.row(dm_id));
-    let country = (root_type == Institutions::NAME)
-        .then(|| gets.icountry(&(dm_id as ET<Institutions>)).to_usize())
-        .filter(|&c| c != 0);
-    let peers = tl.peers[dm_id]
-        .iter()
-        .filter(|&&p| p != 0)
-        .map(|&p| (root_type, p as usize));
-    let metrics: &[TimelineMetric] = if root_type == Sources::NAME {
-        &[TimelineMetric::HitShare]
-    } else {
-        &TimelineMetric::ALL
+    let page = TimelinePage {
+        root_type,
+        dm_id,
+        from: first_year(&tl.recs.row(dm_id)),
+        country: line_country(root_type, dm_id, gets),
+        peers: tl.peers[dm_id]
+            .iter()
+            .filter(|&&p| p != 0)
+            .map(|&p| p as usize)
+            .collect(),
+        gets,
+        satts,
     };
-    let mut entries = vec![(root_type, dm_id)];
-    let metrics = metrics
-        .iter()
-        .map(|&metric| {
-            entries.truncate(1);
-            if metric == TimelineMetric::VsExpected {
-                entries.extend(country.map(|c| (Countries::NAME, c)));
-            }
-            entries.extend(peers.clone());
-            TimelineSeries {
-                id: metric.texts().id,
-                value: match metric {
-                    TimelineMetric::VsExpected => ValueType::Multiple,
-                    TimelineMetric::PaperShare | TimelineMetric::HitShare => ValueType::Share,
-                },
-                lines: entries
-                    .iter()
-                    .map(|&(rt, dm)| timeline_line(metric, rt, dm, from, gets, satts))
-                    .collect(),
-            }
-        })
-        .collect();
+    let specs: &[TimelineSeriesSpec] = match root_type {
+        r if r == Institutions::NAME => &INSTITUTION_TIMELINE,
+        r if r == Countries::NAME => &COUNTRY_TIMELINE,
+        r if r == Sources::NAME => &SOURCE_TIMELINE,
+        r if r == Subfields::NAME => &SUBFIELD_TIMELINE,
+        r => unreachable!("{r} has no timeline series"),
+    };
     Some(TimelineResp {
-        start_year: YearInterface::reverse(from as ET<WorkYears>),
-        metrics,
+        start_year: YearInterface::reverse(page.from as ET<WorkYears>),
+        country: page.country.map(|c| satts[Countries::NAME][c].name.clone()),
+        metrics: specs.iter().filter_map(|&s| page.series(s)).collect(),
     })
 }
 
-fn timeline_line(
+// A line's values of `metric` from index `from` on, its country shares over its own country's
+// records.
+fn line_values(
     metric: TimelineMetric,
-    root_type: &'static str,
+    root_type: &str,
     dm_id: usize,
     from: usize,
     gets: &Getters,
-    satts: &AttributeLabelUnion,
-) -> TimelineLine {
-    let tl = gets
-        .columns_for(root_type)
-        .and_then(|c| c.timeline.as_ref());
-    let tl = tl.expect("a timeline root");
+) -> Vec<Option<f64>> {
+    let cols = gets.columns_for(root_type).expect("a timeline root");
+    let tl = timeline_columns(cols);
     let (rec, hits) = (tl.recs.row(dm_id), tl.hits.row(dm_id));
-    let label = &satts[root_type][dm_id];
-    TimelineLine {
-        name: label.name.clone(),
-        semantic_id: label.semantic_id.clone(),
-        root_type,
-        values: metric.values(
-            &YearSums {
-                rec: &rec,
-                hits: &hits,
-            },
-            &gets.world_timeline,
-            from,
-        ),
-    }
+    let country = (metric.base == Some(ShareBase::Country))
+        .then(|| line_country(root_type, dm_id, gets))
+        .flatten()
+        .map(|c| {
+            let ctl = timeline_columns(gets.columns_for(Countries::NAME).expect("countries"));
+            (ctl.recs.row(c), ctl.hits.row(c))
+        });
+    let bases = TimelineBases {
+        world: &gets.world_timeline,
+        country: country.as_ref().map(|(rec, hits)| YearSums { rec, hits }),
+        pooled_hit_rate: cols.pooled_hit_rate,
+    };
+    let own = YearSums {
+        rec: &rec,
+        hits: &hits,
+    };
+    metric.values(&own, &bases, from)
+}
+
+fn timeline_columns(cols: &RootColumns) -> &TimelineColumns {
+    cols.timeline.as_ref().expect("a timeline root")
+}
+
+// An institution's country, None for one without and for another root.
+fn line_country(root_type: &str, dm_id: usize, gets: &Getters) -> Option<usize> {
+    (root_type == Institutions::NAME)
+        .then(|| gets.icountry(&(dm_id as ET<Institutions>)).to_usize())
+        .filter(|&c| c != 0)
 }
 
 fn build_relations(
@@ -579,6 +595,154 @@ impl NameState {
             None
         } else {
             Some(rid as usize)
+        }
+    }
+}
+
+impl TimelinePage<'_> {
+    // A series as served: the entity's line, its country's beside an institution's citations vs.
+    // expected, and its timeline peers', or a country's largest fields. None where the
+    // entity's own line has no value in any plotted year, where the series reads a country the
+    // entity lacks, and for fields a country has none of.
+    fn series(&self, spec: TimelineSeriesSpec) -> Option<TimelineSeries> {
+        let metric = spec.metric;
+        let group = metric.group();
+        let own = group != TimelineGroup::Fields;
+        let (shown, cohort, lines) = if own {
+            self.entity_lines(spec)?
+        } else {
+            let lines = self.field_lines(metric)?;
+            (TIMELINE.n_field_lines.min(lines.len()), None, lines)
+        };
+        Some(TimelineSeries {
+            id: metric.texts().id,
+            value: match metric.measure {
+                TimelineMeasure::VsExpected => ValueType::Multiple,
+                _ => ValueType::Share,
+            },
+            measure: metric.measure,
+            base: metric.base,
+            group,
+            views: spec.views.to_vec(),
+            rank_scope: spec.rank_scope,
+            own,
+            shown,
+            cohort,
+            lines,
+        })
+    }
+
+    // The lines a line view draws first, the cohort's sizes where the scope has a cohort, and every
+    // line, each ranked within its own cohort.
+    fn entity_lines(
+        &self,
+        spec: TimelineSeriesSpec,
+    ) -> Option<(usize, Option<Vec<u32>>, Vec<TimelineLine>)> {
+        let metric = spec.metric;
+        let reads_country =
+            metric.base == Some(ShareBase::Country) || spec.rank_scope == RankScope::Country;
+        if reads_country && self.country.is_none() {
+            return None;
+        }
+        let mut entries = vec![(self.root_type, self.dm_id)];
+        if metric.base.is_none() && spec.views.contains(&TimelineView::Lines) {
+            entries.extend(self.country.map(|c| (Countries::NAME, c)));
+        }
+        let shown = entries.len() + TIMELINE.n_peers.min(self.peers.len());
+        entries.extend(self.peers.iter().map(|&p| (self.root_type, p)));
+        let values: Vec<_> = entries
+            .iter()
+            .map(|&(rt, dm)| line_values(metric, rt, dm, self.from, self.gets))
+            .collect();
+        if values[0].iter().all(Option::is_none) {
+            return None;
+        }
+        let mut cohorts: HashMap<usize, YearCohort> = HashMap::new();
+        let lines = entries
+            .iter()
+            .zip(values)
+            .map(|(&(rt, dm), values)| {
+                let ranks = self.cohort_key(spec.rank_scope, rt, dm).map(|key| {
+                    cohorts
+                        .entry(key)
+                        .or_insert_with(|| self.cohort(metric, spec.rank_scope, key))
+                        .ranks(&values)
+                });
+                self.line(rt, dm, values, ranks)
+            })
+            .collect();
+        let cohort = self
+            .cohort_key(spec.rank_scope, self.root_type, self.dm_id)
+            .map(|key| cohorts[&key].sizes());
+        Some((shown, cohort, lines))
+    }
+
+    // The country's largest fields, each its papers in the field over the metric's base; None for
+    // another root and for a country without papers in any field over those years.
+    fn field_lines(&self, metric: TimelineMetric) -> Option<Vec<TimelineLine>> {
+        let tl = timeline_columns(self.gets.columns_for(self.root_type)?);
+        let fields = tl.fields_of(self.dm_id)?;
+        let papers = tl.recs.row(self.dm_id).papers;
+        let world = timeline_columns(self.gets.columns_for(Subfields::NAME).expect("fields"));
+        let lines: Vec<_> = largest_fields(&fields)
+            .into_iter()
+            .map(|f| {
+                let field_world = world.recs.row(f).papers;
+                let values = metric.field_values(&fields[f], &papers, &field_world, self.from);
+                self.line(Subfields::NAME, f, values, None)
+            })
+            .collect();
+        (!lines.is_empty()).then_some(lines)
+    }
+
+    // Which cohort a line of `root_type` ranks in under `scope`: the root's, or the line's
+    // country's. None under the peers scope, for a line of another root and for one without a
+    // country.
+    fn cohort_key(&self, scope: RankScope, root_type: &str, dm_id: usize) -> Option<usize> {
+        if root_type != self.root_type {
+            return None;
+        }
+        match scope {
+            RankScope::Peers => None,
+            RankScope::World => Some(0),
+            RankScope::Country => line_country(root_type, dm_id, self.gets),
+        }
+    }
+
+    // The root's entities with a page, or those of country `key`, by their values of `metric`.
+    fn cohort(&self, metric: TimelineMetric, scope: RankScope, key: usize) -> YearCohort {
+        let labels = &self.satts[self.root_type];
+        let members: Vec<usize> = match scope {
+            RankScope::World => (0..labels.len()).collect(),
+            RankScope::Country => self
+                .gets
+                .country_insts(key)
+                .iter()
+                .map(|i| i.to_usize())
+                .collect(),
+            RankScope::Peers => unreachable!("the peers scope has no cohort"),
+        };
+        let values = members
+            .into_iter()
+            .filter(|&e| !labels[e].semantic_id.is_empty())
+            .map(|e| line_values(metric, self.root_type, e, self.from, self.gets));
+        YearCohort::new(self.from, values)
+    }
+
+    fn line(
+        &self,
+        root_type: &'static str,
+        dm_id: usize,
+        values: Vec<Option<f64>>,
+        ranks: Option<Vec<Option<u32>>>,
+    ) -> TimelineLine {
+        let label = &self.satts[root_type][dm_id];
+        TimelineLine {
+            name: label.name.clone(),
+            semantic_id: label.semantic_id.clone(),
+            root_type,
+            values,
+            ranks,
         }
     }
 }
