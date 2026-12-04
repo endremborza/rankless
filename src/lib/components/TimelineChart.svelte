@@ -114,22 +114,25 @@
 </header>
 
 <div class="chart" bind:clientWidth={width}>
-	{#if ranks}
-		<TimelineRanks
-			{series}
-			{ranks}
-			{slots}
-			{lo}
-			{hi}
-			startYear={timeline.startYear}
-			{format}
-			{cohortOf}
-			{compact}
-			showValues={series.views.includes('lines')}
-		/>
-	{:else}
-		<TimelineLines {series} {slots} {lo} {hi} startYear={timeline.startYear} {format} {compact} />
-	{/if}
+	<!-- Each series' view starts afresh: the line brought forward is an index into its lines. -->
+	{#key series.id}
+		{#if ranks}
+			<TimelineRanks
+				{series}
+				{ranks}
+				{slots}
+				{lo}
+				{hi}
+				startYear={timeline.startYear}
+				{format}
+				{cohortOf}
+				{compact}
+				showValues={series.views.includes('lines')}
+			/>
+		{:else}
+			<TimelineLines {series} {slots} {lo} {hi} startYear={timeline.startYear} {format} {compact} />
+		{/if}
+	{/key}
 </div>
 
 {#if n - first > MIN_ZOOM_YEARS}
