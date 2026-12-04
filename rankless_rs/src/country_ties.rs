@@ -432,15 +432,16 @@ const fn tie(tie: Tie, members: &'static [&'static str]) -> CountryTie {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::timeline::N_RANKED_TIMELINE_PEERS;
 
     // Peers of `sems[1]` by an output on one log axis, its size, every id with a page but the first.
     fn peers_of(sems: &[&str], output: &[f64]) -> Vec<String> {
         let has_page: Vec<bool> = sems.iter().map(|s| !s.is_empty()).collect();
         let sizes: Vec<f64> = output.iter().map(|o| o.exp()).collect();
-        let rows = tied_peers::<10>(sems, &has_page, &sizes, |a, b| {
+        let rows = tied_peers::<N_RANKED_TIMELINE_PEERS>(sems, &has_page, &sizes, |a, b| {
             (output[a] - output[b]).abs()
         });
-        assert_eq!(rows[0], [0; 10]);
+        assert_eq!(rows[0], [0; N_RANKED_TIMELINE_PEERS]);
         rows[1].iter().map(|&p| sems[p].to_string()).collect()
     }
 

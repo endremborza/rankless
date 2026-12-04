@@ -31,7 +31,9 @@ pub const TIMELINE: TimelineSpec = TimelineSpec {
     n_fields: 10,
     n_field_lines: 5,
 };
-pub const N_TIMELINE_PEERS: usize = TIMELINE.n_ranked_peers;
+pub const N_RANKED_TIMELINE_PEERS: usize = TIMELINE.n_ranked_peers;
+// The years a value sums: its own and `TIMELINE.half_window` on either side.
+pub const WINDOW_YEARS: usize = 2 * TIMELINE.half_window + 1;
 // The id the site picks the timeline peers' text by.
 #[wire]
 pub const TIMELINE_PEERS_ID: &str = "timeline_peers";

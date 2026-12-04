@@ -42,7 +42,7 @@ use rankless_rs::{
             field_rows, EraRec, EraScores, SharedCreditImpactEra, SharedCreditImpactTotal,
         },
     },
-    timeline::{TimelineRec, WorldTimeline, YearCounts, N_TIMELINE_PEERS},
+    timeline::{TimelineRec, WorldTimeline, YearCounts, N_RANKED_TIMELINE_PEERS},
     CiteCountMarker, NameExtensionMarker, NameMarker, PeerMarker, ReadFixIter, SemanticIdMarker,
     WorkCountMarker, N_PEERS,
 };
@@ -168,7 +168,7 @@ pub struct SharedCreditImpactColumns {
 pub struct TimelineColumns {
     pub recs: MmapSlice<TimelineRec>,
     pub hits: MmapSlice<YearCounts>,
-    pub peers: Box<[[u32; N_TIMELINE_PEERS]]>,
+    pub peers: Box<[[u32; N_RANKED_TIMELINE_PEERS]]>,
     fields: Option<MmapSlice<YearCounts>>,
 }
 

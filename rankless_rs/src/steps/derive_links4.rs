@@ -36,8 +36,8 @@ use crate::{
         },
     },
     timeline::{
-        peer_embedding, recent_papers, TimelineRec, WorldTimeline, YearCounts, N_TIMELINE_PEERS,
-        PEER_DIMS,
+        peer_embedding, recent_papers, TimelineRec, WorldTimeline, YearCounts,
+        N_RANKED_TIMELINE_PEERS, PEER_DIMS,
     },
     CiteCountMarker, NameExtensionMarker, NameMarker, PeerMarker, QuickestBox, QuickestNumbered,
     ReadIter, SemanticIdMarker, Stowage, N_PEERS,
@@ -156,7 +156,7 @@ impl PeerCalculator for HitPaperPeerCtx {
 impl<E: NumberedEntity> PeerCalculator for TimelinePeerCtx<E> {
     type E = E;
     type EmbBasis = [f32; PEER_DIMS];
-    const N_CANDIDATES: usize = N_TIMELINE_PEERS;
+    const N_CANDIDATES: usize = N_RANKED_TIMELINE_PEERS;
 
     fn get_embedding_basis(&self) -> Box<[Self::EmbBasis]> {
         self.basis.clone()
@@ -305,7 +305,7 @@ where
 }
 
 // A root that picks its timeline peers from its stored peers has as many to pick from.
-const _: () = assert!(N_TIMELINE_PEERS <= N_PEERS);
+const _: () = assert!(N_RANKED_TIMELINE_PEERS <= N_PEERS);
 
 // Where a timeline root's peers come from: searched among the entities with a page within each
 // one's pool, picked by `COUNTRY_TIES` and output among every country with a
@@ -344,7 +344,7 @@ where
                 .collect();
             ctx.pools = Some(pools);
             let papers: Vec<u32> = recs.iter().map(|r| r.papers.iter().sum()).collect();
-            peers::nearest_peers::<PEER_DIMS, N_TIMELINE_PEERS, _, _>(&ctx, &filter, &papers)
+            peers::nearest_peers::<PEER_DIMS, N_RANKED_TIMELINE_PEERS, _, _>(&ctx, &filter, &papers)
         }
         TimelinePeers::Tied => {
             let sems: Vec<String> = sems().collect();
@@ -353,7 +353,7 @@ where
                 .iter()
                 .map(|r| f64::from(recent_papers(&r.papers)))
                 .collect();
-            tied_peers::<N_TIMELINE_PEERS>(&sems, &has_page, &sizes, |a, b| {
+            tied_peers::<N_RANKED_TIMELINE_PEERS>(&sems, &has_page, &sizes, |a, b| {
                 ctx.pair_distance(a, b).sqrt()
             })
             .into_iter()
