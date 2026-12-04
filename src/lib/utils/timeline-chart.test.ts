@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
 	axisLabel,
+	AXIS_TICKS,
 	brushMode,
 	bumpPath,
 	firstWithValue,
@@ -29,7 +30,7 @@ describe('fitAxis', () => {
 		expect(narrow.at(0.5)).toBeLessThan(0);
 		expect(narrow.ticks).toContain(1);
 		const wide = fitAxis('multiple', [0.6, 16]);
-		expect(wide.ticks.length).toBeLessThanOrEqual(4);
+		expect(wide.ticks.length).toBeLessThanOrEqual(AXIS_TICKS + 1);
 		expect(wide.ticks.every((t) => wide.at(t) >= 0 && wide.at(t) <= 1)).toBe(true);
 	});
 

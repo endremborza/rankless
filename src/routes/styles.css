@@ -101,7 +101,8 @@
 	--color-warn: #b06a00;
 	--color-err: #b00020;
 
-	/* Categorical series colours, in order, for lines told apart by colour alone. */
+	/* Categorical series colours, in order, for lines told apart by colour alone; as many as
+	   `SERIES_SLOTS` in timeline-layout.ts. */
 	--color-series-0: #257de0;
 	--color-series-1: #f47230;
 	--color-series-2: #00b894;

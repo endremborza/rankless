@@ -5,7 +5,7 @@ import { formatValue } from '$lib/table-utils';
 import { niceTicks } from '$lib/utils/year-ticks';
 
 // A value's height on the axis, 0 at its bottom and 1 at its top, and the gridline values.
-export type Axis = { at: (v: number) => number; ticks: number[] };
+type Axis = { at: (v: number) => number; ticks: number[] };
 
 // The fewest years a zoom narrows to.
 export const MIN_ZOOM_YEARS = 5;
@@ -17,7 +17,7 @@ const RANK_MAX_YEARS = 25;
 const RANK_STEPS = [1, 2, 5, 10, 20, 25, 50, 100, 200, 500, 1000];
 // How near an edge of the brush's mark a press grabs it.
 const BRUSH_EDGE_PX = 10;
-const AXIS_TICKS = 3;
+export const AXIS_TICKS = 3;
 // The round multiples a log axis puts its gridlines on, within each power of ten.
 const MULTIPLE_STEPS = [1, 1.25, 1.5, 2, 2.5, 3, 4, 5, 7.5];
 // How far an axis reaches past the values shown: this share of their span, a multiple's at least

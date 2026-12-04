@@ -3,7 +3,7 @@ import { formatNumber, shortYear } from '$lib/text-format-util';
 const YEAR_LABEL_STEPS = [2, 5, 10, 20];
 const YEAR_LABEL_GAP_CHARS = 2;
 
-// Round gridline values strictly inside (0, max) so bars can be gauged against them.
+// Round gridline values strictly inside (0, max) so values can be gauged against them.
 export function niceTicks(max: number, target = 3): number[] {
 	if (max <= 0) return [];
 	const raw = max / (target + 1);

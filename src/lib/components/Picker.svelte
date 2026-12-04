@@ -78,7 +78,7 @@
 		outline-offset: 2px;
 	}
 
-	/* 16px keeps a phone from zooming in on the menu's focus. */
+	/* At this size a phone does not zoom in on the focused menu. */
 	select {
 		position: absolute;
 		inset: 0;

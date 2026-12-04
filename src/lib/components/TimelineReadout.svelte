@@ -3,7 +3,7 @@
 	import TimelineKey from './TimelineKey.svelte';
 	import TimelineYearNote from './TimelineYearNote.svelte';
 
-	// A hovered year's values beside the crosshair at `x`, on the side with more room (`before` puts
+	// A hovered year's rows beside the crosshair at `x`, on the side with more room (`before` puts
 	// it left of the crosshair), never past the chart's `width`; `note` follows the year.
 	export let year: number;
 	export let note: string | undefined = undefined;

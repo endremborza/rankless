@@ -148,7 +148,7 @@
 					>{view === 'ranks' ? 'latest years' : `from ${timeline.startYear + home[0]}`}</button
 				>
 			{:else}
-				<span class="hint">drag to zoom</span>
+				<span>drag to zoom</span>
 			{/if}
 		</div>
 	</div>
