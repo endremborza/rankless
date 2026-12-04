@@ -527,9 +527,9 @@ impl TimelineMetric {
     }
 }
 
-/// The first year a timeline plots: the first whose window expects `TIMELINE.evidence` citations,
-/// or the first with a paper for an entity that never gets there.
-pub fn first_year(rec: &TimelineRec) -> usize {
+/// The year index a timeline starts at: the first whose window expects `TIMELINE.evidence`
+/// citations, or the first with a paper for an entity that never gets there.
+pub fn start_index(rec: &TimelineRec) -> usize {
     (FIRST_INDEX..SHOWN)
         .find(|&i| window(&rec.expected, i) >= TIMELINE.evidence)
         .or_else(|| (FIRST_INDEX..SHOWN).find(|&i| rec.papers[i] > 0))
@@ -632,9 +632,9 @@ mod tests {
 
     #[test]
     fn vs_expected_waits_for_enough_expected_citations() {
-        let width = (2 * TIMELINE.half_window + 1) as f32;
+        let width = WINDOW_YEARS as f32;
         let thin = rec(1, 2, TIMELINE.evidence as f32 / width / 2.0);
-        assert_eq!(first_year(&thin), FIRST_INDEX);
+        assert_eq!(start_index(&thin), FIRST_INDEX);
         let hits = [0; N_YEARS];
         let own = YearSums {
             rec: &thin,
@@ -654,7 +654,7 @@ mod tests {
             rec: &enough,
             hits: &hits,
         };
-        let from = first_year(&enough);
+        let from = start_index(&enough);
         assert_eq!(from, FIRST_INDEX + TIMELINE.half_window);
         let ratios = TimelineMetric::VS_EXPECTED.values(&own, &world, from);
         let (last, full) = ratios.split_last().unwrap();

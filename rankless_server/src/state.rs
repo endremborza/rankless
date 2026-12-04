@@ -16,7 +16,7 @@ use rankless_rs::{
         derive_links2::{EraRec, TIMELINE_ROOTS},
     },
     timeline::{
-        first_year, largest_fields, RankScope, ShareBase, TimelineBases, TimelineGroup,
+        largest_fields, start_index, RankScope, ShareBase, TimelineBases, TimelineGroup,
         TimelineMeasure, TimelineMetric, TimelineSeriesSpec, TimelineView, YearCohort, YearSums,
         COUNTRY_TIMELINE, INSTITUTION_TIMELINE, SOURCE_TIMELINE, SUBFIELD_TIMELINE, TIMELINE,
     },
@@ -210,7 +210,7 @@ pub(crate) fn timeline(
     let page = TimelinePage {
         root_type,
         dm_id,
-        from: first_year(&tl.recs.row(dm_id)),
+        from: start_index(&tl.recs.row(dm_id)),
         country: line_country(root_type, dm_id, gets),
         peers: tl.peers[dm_id]
             .iter()
