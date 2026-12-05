@@ -616,6 +616,7 @@ impl TimelinePage<'_> {
         };
         Some(TimelineSeries {
             id: metric.texts().id,
+            rank_id: metric.rank_texts().id,
             value: match metric.measure {
                 TimelineMeasure::VsExpected => ValueType::Multiple,
                 _ => ValueType::Share,

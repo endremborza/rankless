@@ -145,6 +145,7 @@ describe('seriesRanks', () => {
 	it('ranks peers among the lines of their kind, never beside a line of another', () => {
 		const ranks = seriesRanks({
 			id: 'timeline_vs_expected',
+			rankId: 'timeline_vs_expected',
 			value: { type: 'multiple' },
 			measure: 'vsExpected',
 			group: 'efficiency',

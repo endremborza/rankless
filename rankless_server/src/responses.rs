@@ -177,6 +177,9 @@ pub(crate) struct TimelineResp {
 #[derive(Serialize)]
 pub(crate) struct TimelineSeries {
     pub id: &'static str,
+    // The methodology text a rank view names the series by.
+    #[serde(rename = "rankId")]
+    pub rank_id: &'static str,
     pub value: ValueType,
     pub measure: TimelineMeasure,
     // The picker section the series is listed under.

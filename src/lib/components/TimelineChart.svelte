@@ -1,5 +1,9 @@
 <script lang="ts">
-	import { METHODOLOGY, type TimelineResp } from '$lib/wire/rankless_server/responses';
+	import {
+		METHODOLOGY,
+		type TimelineResp,
+		type TimelineSeries
+	} from '$lib/wire/rankless_server/responses';
 	import type { TimelineGroup, TimelineView } from '$lib/wire/rankless_rs/timeline';
 	import type * as tt from '$lib/tree-types';
 	import { formatValue } from '$lib/table-utils';
@@ -50,6 +54,8 @@
 		volume: 'Shares',
 		fields: 'Fields'
 	};
+	// A rank view ranks a share of the world's as what it counts (`rankId`).
+	const RANK_GROUP_LABELS: Record<TimelineGroup, string> = { ...GROUP_LABELS, volume: 'Volume' };
 
 	let picked: string;
 	let view: TimelineView;
@@ -61,10 +67,11 @@
 	$: n = timeline.series[0].lines[0].values.length;
 	$: viewOptions = VIEWS.filter(([v]) => timeline.series.some((s) => s.views.includes(v)));
 	$: type = series.value.type;
-	$: about = texts.get(series.id);
+	$: textOf = (s: TimelineSeries) => texts.get(view === 'ranks' ? s.rankId : s.id);
+	$: about = textOf(series);
+	$: groupLabels = view === 'ranks' ? RANK_GROUP_LABELS : GROUP_LABELS;
 	$: menu = seriesGroups(timeline.series.filter((s) => s.views.includes(view))).map(
-		([g, ss]) =>
-			[GROUP_LABELS[g], ss.map((s) => [s.id, texts.get(s.id)?.label ?? s.id] as const)] as const
+		([g, ss]) => [groupLabels[g], ss.map((s) => [s.id, textOf(s)?.label ?? s.id] as const)] as const
 	);
 	$: compact = isCompact(width);
 	// A line keeps its colour across the series that show the entity, and the fields across theirs.

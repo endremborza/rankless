@@ -58,12 +58,15 @@ const SHOWN: usize = (LAST_SCORED_YEAR - START_YEAR) as usize + 1;
 const RECENT_FROM: usize = SHOWN - TIMELINE.peer_years;
 
 // Every timeline text, in the order the methodology lists them.
-pub const TIMELINE_TEXTS: [Texts; 11] = [
+pub const TIMELINE_TEXTS: [Texts; 14] = [
     TIMELINE_VS_EXPECTED_TEXTS,
     TIMELINE_HIT_RATE_TEXTS,
     TIMELINE_PAPER_SHARE_TEXTS,
     TIMELINE_CITATION_SHARE_TEXTS,
     TIMELINE_HIT_SHARE_TEXTS,
+    TIMELINE_PAPERS_TEXTS,
+    TIMELINE_CITATIONS_TEXTS,
+    TIMELINE_HITS_TEXTS,
     TIMELINE_COUNTRY_PAPER_SHARE_TEXTS,
     TIMELINE_COUNTRY_CITATION_SHARE_TEXTS,
     TIMELINE_COUNTRY_HIT_SHARE_TEXTS,
@@ -110,6 +113,30 @@ const TIMELINE_HIT_SHARE_TEXTS: Texts = Texts {
     header: None,
     meaning: "Hit papers published each year as a share of every hit paper of that year. {timeline_hit_share_gate} {timeline_hits_settling}",
     rationale: Some("Volume and standing in one line, read against every field's own bar."),
+};
+
+const TIMELINE_PAPERS_TEXTS: Texts = Texts {
+    id: "timeline_papers",
+    label: "Papers",
+    header: None,
+    meaning: "Ranked by papers published each year, each shown as its share of every indexed paper of that year. {timeline_uncited}",
+    rationale: None,
+};
+
+const TIMELINE_CITATIONS_TEXTS: Texts = Texts {
+    id: "timeline_citations",
+    label: "Citations",
+    header: None,
+    meaning: "Ranked by citations received each year, each shown as its share of every indexed citation made that year. {timeline_uncited}",
+    rationale: None,
+};
+
+const TIMELINE_HITS_TEXTS: Texts = Texts {
+    id: "timeline_hits",
+    label: "Hit papers",
+    header: None,
+    meaning: "Ranked by hit papers published each year, each shown as its share of every hit paper of that year. {timeline_hit_share_gate} {timeline_hits_settling}",
+    rationale: TIMELINE_HIT_SHARE_TEXTS.rationale,
 };
 
 const TIMELINE_COUNTRY_PAPER_SHARE_TEXTS: Texts = Texts {
@@ -475,6 +502,18 @@ impl TimelineMetric {
         }
     }
 
+    /// The texts a rank view names the series by: a share of the world's divides every line ranked
+    /// by the same count, so it ranks them as what it counts does and is named by that.
+    pub fn rank_texts(self) -> &'static Texts {
+        use self::{ShareBase::World, TimelineMeasure::*};
+        match (self.measure, self.base) {
+            (Papers, Some(World)) => &TIMELINE_PAPERS_TEXTS,
+            (Citations, Some(World)) => &TIMELINE_CITATIONS_TEXTS,
+            (Hits, Some(World)) => &TIMELINE_HITS_TEXTS,
+            _ => self.texts(),
+        }
+    }
+
     /// The value of every plotted year from index `from` on; a share is a fraction of its base's,
     /// none where the line has no such base, and a share of hit papers opens with the first window
     /// holding `TIMELINE.hit_evidence` of the line's.
@@ -791,8 +830,9 @@ mod tests {
     #[test]
     fn every_offered_series_has_its_texts() {
         for s in ROOTS.iter().flat_map(|(series, _)| series.iter()) {
-            let id = s.metric.texts().id;
-            assert!(TIMELINE_TEXTS.iter().any(|t| t.id == id), "{id}");
+            for id in [s.metric.texts().id, s.metric.rank_texts().id] {
+                assert!(TIMELINE_TEXTS.iter().any(|t| t.id == id), "{id}");
+            }
         }
     }
 
