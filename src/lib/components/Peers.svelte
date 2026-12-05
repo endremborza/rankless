@@ -22,15 +22,15 @@
 	import { BE_REMOTE_URL } from '$lib/constants';
 	import { createStaleGuard } from '$lib/utils/stale-guard';
 	import cardKinds from '$lib/assets/data/card-kinds.json';
-	import { dev, version } from '$app/environment';
 	import { onMount } from 'svelte';
-	import { afterNavigate } from '$app/navigation';
 	import BarChart, { type Bar, type Tick } from '$lib/components/BarChart.svelte';
 	import PeerSearch from '$lib/components/PeerSearch.svelte';
 	import type { RootType } from '$lib/tree-types';
 
 	export let data: EntityPeersResp;
 	export let rootType: RootType = 'authors';
+	// Hero standings are derived on the client from the raw citation counts (mirrors the backend).
+	export let ladder: LadderResp | null;
 
 	const DEFAULT_FIELD_N = cardKinds.peers.params.n.default;
 	const MIN_FIELD_N = 2;
@@ -97,45 +97,17 @@
 		}
 	}
 
-	// Breakpoint ladder is the same across all heroes of a root type, so load it once and cache it;
-	// hero standings are derived on the client from the raw citation counts (mirrors the backend).
-	// The endpoint carries a 24h browser cache. In prod, `?v=version` (a per-build stamp) busts it
-	// on each deploy so a regenerated ladder takes effect immediately. In dev, a per-fetch timestamp
-	// always bypasses the cache, so a `make -B` rebuild shows up without restarting `bun run dev`.
-	const ladderCache = new Map<string, Promise<LadderResp | null>>();
-	function loadLadder(rt: string): Promise<LadderResp | null> {
-		let p = ladderCache.get(rt);
-		if (!p) {
-			const bust = dev ? Date.now() : version;
-			p = fetch(`${BE_REMOTE_URL}/ladder/${rt}?v=${bust}`)
-				.then((r) => (r.ok ? r.json() : null))
-				.catch(() => null);
-			ladderCache.set(rt, p);
-		}
-		return p;
-	}
-
-	function refreshLadder() {
-		loadLadder(rootType).then((l) => {
-			ladder = l;
-			labels = l ? tierLabels(l.pctBands) : [];
-		});
-	}
-
-	let ladder: LadderResp | null = null;
-	let labels: string[] = [];
+	$: labels = ladder ? tierLabels(ladder.pctBands) : [];
 	// The two detail charts only share a scale + axis side by side; once stacked (≤900px) each is on its
 	// own. Matches the .detail-grid media query so the JS scale and the CSS layout flip together.
 	let wide = true;
 	onMount(() => {
-		refreshLadder();
 		const mq = window.matchMedia('(min-width: 901px)');
 		wide = mq.matches;
 		const onChange = (e: MediaQueryListEvent) => (wide = e.matches);
 		mq.addEventListener('change', onChange);
 		return () => mq.removeEventListener('change', onChange);
 	});
-	afterNavigate(() => refreshLadder());
 	$: heroTiers = data.topSubfields.map((sf, pos) =>
 		ladder
 			? citStandingTier(ladder.ladder[sf.dmId] ?? [], data.hero.subfieldCitations[pos] ?? 0)

@@ -271,7 +271,7 @@
 {#if hasPeers && data.peersData}
 	<section id="peers" class="shadowy padded marged main-block">
 		<h2>Peers</h2>
-		<Peers data={data.peersData} rootType={data.conf.rootType} />
+		<Peers data={data.peersData} ladder={data.ladder} rootType={data.conf.rootType} />
 	</section>
 {/if}
 
