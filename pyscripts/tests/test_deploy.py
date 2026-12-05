@@ -1,3 +1,5 @@
+import base64
+import hashlib
 import sqlite3
 from pathlib import Path
 from types import SimpleNamespace
@@ -191,6 +193,26 @@ def test_nginx_conf_keys_on_the_visitor_and_caps_renders() -> None:
         "server 127.0.0.1:4201 max_fails=0;",
     ]
     assert deploy.UpstreamConf([4200]).be_server() == f"server 127.0.0.1:{PORT};"
+
+
+def test_private_conf_gates_the_frontend_and_turns_crawlers_away() -> None:
+    args = ("server_name www.x;", "server_name api.x;", "www.x", "/c/be", "/c/fe")
+    public = deploy.render_nginx_conf(*args)
+    assert "auth_basic" not in public and "robots.txt" not in public
+    conf = deploy.render_nginx_conf(*args, private=True)
+    fe, be = conf.split("server_name api.x;")[0], conf.split("server_name api.x;")[1]
+    assert f"auth_basic_user_file {deploy.ALPHA_HTPASSWD};" in fe
+    assert "auth_basic" not in be
+    for block in (fe, be):
+        assert 'return 200 "User-agent: *\\nDisallow: /\\n";' in block
+
+
+def test_htpasswd_line_is_salted_sha1() -> None:
+    user, hashed = deploy.htpasswd_line("alice:s3cret:x").rstrip("\n").split(":", 1)
+    raw = base64.b64decode(hashed.removeprefix("{SSHA}"))
+    digest, salt = raw[:20], raw[20:]
+    assert user == "alice"
+    assert hashlib.sha1(b"s3cret:x" + salt).digest() == digest
 
 
 def test_ops_plan_is_ordered_and_gated_on_the_spec() -> None:

@@ -1,9 +1,12 @@
 """Application/box deploy primitives: EC2 boxes, syncs, DB handoff, ship + promote."""
 
+import base64
 import datetime as dt
+import hashlib
 import inspect
 import os
 import re
+import secrets
 import shutil
 import subprocess
 import time
@@ -105,6 +108,10 @@ PAGE_CONN_PER_CLIENT = 8
 PAGE_CONN_TOTAL = 96
 PAGE_READ_TIMEOUT = "30s"
 PAGE_UPSTREAM_TRIES = 2
+# The alpha is private: its frontend host asks for the `user:password` in ALPHA_AUTH_VAR,
+# and both its hosts turn every crawler away in robots.txt.
+ALPHA_AUTH_VAR = "ALPHA_BASIC_AUTH"
+ALPHA_HTPASSWD = "/etc/nginx/alpha.htpasswd"
 
 BE_URL_VAR = "PUBLIC_BACKEND_URL"
 PUB_URL_VAR = "PUBLIC_ORIGIN"
@@ -264,6 +271,7 @@ def render_nginx_conf(
     be_cache_dir: str,
     fe_cache_dir: str,
     lt_token: str | None = None,
+    private: bool = False,
 ) -> str:
     """The site conf: the frontend host behind Cloudflare, the API host DNS-only. No
     block sets an `access_log`, so each inherits ramore's http-level request log
@@ -300,6 +308,7 @@ map $http_x_loadtest $lt_skip_cache {{
         limit_key, global_key = "$lt_limit_key", "$lt_global_key"
         bypass_vars = "$http_upgrade $lt_skip_cache"
         no_cache_line = "\n        proxy_no_cache $lt_skip_cache;"
+    fe_gate, robots = _private_site_directives() if private else ("", "")
     real_ip = "\n".join(f"set_real_ip_from {r};" for r in CLOUDFLARE_RANGES)
     security_headers = """
     add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
@@ -358,6 +367,8 @@ server {{
 
     {fe_prefix}
     {server_prefix}
+    {fe_gate}
+    {robots}
 
     # Hashed build assets are not page renders: a box with no edge in front, or
     # an edge on a cache miss, pulls a page's whole chunk set at once, so they
@@ -394,6 +405,7 @@ server {{
 server {{
     {be_prefix}
     {server_prefix}
+    {robots}
 
     location / {{
         proxy_pass http://{BE_UPSTREAM};
@@ -416,6 +428,30 @@ server {{
 }}
 
 """
+
+
+def _private_site_directives() -> tuple[str, str]:
+    """A private site's frontend gate and the robots.txt location both its hosts
+    serve. `return` runs in the rewrite phase, before auth_basic's access phase,
+    so robots.txt answers without credentials."""
+    gate = f"""
+    auth_basic "rankless alpha";
+    auth_basic_user_file {ALPHA_HTPASSWD};"""
+    robots = """
+    location = /robots.txt {
+        default_type text/plain;
+        return 200 "User-agent: *\\nDisallow: /\\n";
+    }"""
+    return gate, robots
+
+
+def htpasswd_line(credentials: str) -> str:
+    """`user:password` as an nginx user-file line, the password salted and SHA-1
+    hashed in RFC 2307's `{SSHA}` form."""
+    user, password = credentials.split(":", 1)
+    salt = secrets.token_bytes(8)
+    digest = hashlib.sha1(password.encode() + salt).digest()
+    return f"{user}:{{SSHA}}{base64.b64encode(digest + salt).decode()}\n"
 
 
 def get_ip_alloc(live: bool):
@@ -767,18 +803,27 @@ class Transper:
         if cert:
             self.get_cert(inst_domain)
         self._add_upstreams_from_conf(self.get_fe_systems()[1])
-        lt_token = (
-            os.environ.get("LOADTEST_TOKEN") if inst_domain == ALPHA_DOMAIN else None
-        )
+        alpha = inst_domain == ALPHA_DOMAIN
+        if alpha:
+            self._send_htpasswd(os.environ[ALPHA_AUTH_VAR])
         conf = render_nginx_conf(
             self.get_server_prefix(inst_domain),
             self.get_server_prefix(self.get_backend_domain(inst_domain)),
             inst_domain,
             self.be_cache_dir,
             self.fe_cache_dir,
-            lt_token,
+            os.environ.get("LOADTEST_TOKEN") if alpha else None,
+            private=alpha,
         )
         self._send_nginx_conf(conf, inst_domain)
+
+    def _send_htpasswd(self, credentials: str):
+        name = Path(ALPHA_HTPASSWD).name
+        self.sync_txt(htpasswd_line(credentials), name, self.inst_home)
+        self.ssh.run(
+            f"sudo install -m 640 -o root -g www-data {self.inst_home}/{name} {ALPHA_HTPASSWD}"
+            f" && rm {self.inst_home}/{name}"
+        )
 
     def setup_site(self, domain: str):
         """The front door for `domain`: its site conf, the other public domain's
