@@ -263,7 +263,12 @@
 			userMenuOpen = false;
 		}}
 	>
-		<slot />
+		<!-- A page reached by another path starts fresh, as a load of its URL does: SvelteKit keeps a
+		     route's components across its paths (one entity to the next, one table root to the next),
+		     state and all. -->
+		{#key page.url.pathname}
+			<slot />
+		{/key}
 	</div>
 	<div id="main-foot">
 		<TextedLogo pad={0} size={30} />

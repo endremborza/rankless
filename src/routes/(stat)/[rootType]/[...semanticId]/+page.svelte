@@ -18,7 +18,9 @@
 	import * as tf from '$lib/tree-functions';
 	import { fetchOaAbstract, htmlToText, mergeEntityAtts } from '$lib/utils/paper-helpers';
 	import { fetchImpactHighlights } from '$lib/utils/impact-highlights';
-	import { afterNavigate, invalidateAll } from '$app/navigation';
+	import { invalidateAll } from '$app/navigation';
+	import { page } from '$app/state';
+	import { onMount } from 'svelte';
 
 	import FullQc from '$lib/components/FullQc.svelte';
 	import EntityHero from '$lib/components/EntityHero.svelte';
@@ -38,7 +40,6 @@
 	import EmailPreferences from '$lib/components/EmailPreferences.svelte';
 	import { purposesFor } from '$lib/types/email-consent';
 	import { createWorksLoader } from '$lib/utils/works-loader';
-	import { createStaleGuard } from '$lib/utils/stale-guard';
 	import { createLedgerClient, type WriteOutcome } from '$lib/utils/ledger-client';
 	import {
 		pendingDisown,
@@ -109,24 +110,17 @@
 		inFlight = [...inFlight, edit];
 		write.then(() => (inFlight = inFlight.filter((e) => e !== edit)));
 	}
-	const claimNavigation = createStaleGuard();
-	afterNavigate(() => {
-		const isCurrent = claimNavigation();
-		hitPaperAbstract = null;
-		highlights = null;
-		impactView = 'breakdown';
+	// The page mounts afresh for each entity (the layout keys it on the path).
+	onMount(() => {
 		abstractLoading = isHitPaper;
 		if (isHitPaper) {
 			fetchOaAbstract(data.conf.semanticId).then((result) => {
-				if (!isCurrent()) return;
 				hitPaperAbstract = result;
 				abstractLoading = false;
 			});
 		}
 		if (isAuthor) {
-			fetchImpactHighlights(data.conf.semanticId).then((result) => {
-				if (isCurrent()) highlights = result;
-			});
+			fetchImpactHighlights(data.conf.semanticId).then((result) => (highlights = result));
 		}
 	});
 
