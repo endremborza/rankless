@@ -13,8 +13,9 @@
 	import MidpathBar from '$lib/components/MidpathBar.svelte';
 	import HeadControl from './HeadControl.svelte';
 	import Picker from './Picker.svelte';
-	import { onMount } from 'svelte';
-	import { replaceState } from '$app/navigation';
+	import { onDestroy, onMount } from 'svelte';
+	import { afterNavigate, goto, replaceState } from '$app/navigation';
+	import { page } from '$app/state';
 	import { debounce } from '$lib/util';
 	import { htmlToText } from '$lib/utils/paper-helpers';
 	import { createTreeLoader } from '$lib/utils/tree-loader';
@@ -133,7 +134,17 @@
 		selectedBreakdowns
 	);
 
-	const debouncedReplaceState = debounce((url: string) => replaceState(url, {}), 120);
+	// Not after the page is left, where it would put this tree's URL over the next page's.
+	const debouncedReplaceState = debounce((url: string) => mounted && replaceState(url, {}), 120);
+	onDestroy(() => (mounted = false));
+
+	// The tree goes into the address bar by shallow routing, and a back or forward step loads the URL
+	// the page was loaded at, not that one: load the address bar's in its place.
+	afterNavigate(({ type }) => {
+		if (setUrl && type === 'popstate' && location.search !== page.url.search) {
+			goto(location.href, { replaceState: true, noScroll: true, keepFocus: true });
+		}
+	});
 
 	function updateUrl(conf: tt.FullTreeConfig, selectionState: tt.BareNode) {
 		if (mounted && setUrl) {

@@ -80,7 +80,6 @@
 	};
 
 	$: isAuthor = data.conf.rootType === 'authors';
-	$: entityKey = `${data.conf.rootType}/${data.conf.semanticId}`;
 	$: hasPeers = (data.peersData?.peers.length ?? 0) > 0;
 	$: isHitPaper = data.conf.rootType === 'hit-papers';
 
@@ -242,12 +241,11 @@
 	<!-- Hidden rather than unmounted under the highlights, since a remount would reseed it from the
 	     page's first tree. -->
 	<div hidden={showHighlights}>
-		<!-- Keyed on entity identity (as are the geography and research-space sections below) so
-		     navigating between entities tears the tree-driven components down and rebuilds them from
-		     fresh props: FullQc and FlatOutFrame seed local state (tree spec, breakdowns, year) once from
-		     prop defaults. The year filter mutates conf in place (same identity), so it stays within one
-		     instance and hot-reloads through the tree loader. -->
-		{#key entityKey}
+		<!-- Keyed on the loaded URL's query (as are the geography and research-space sections below):
+		     FullQc and FlatOutFrame seed their tree spec, breakdowns and year once from `conf`, so a
+		     navigation to the same entity with another tree rebuilds them. Their own controls write the
+		     address bar by shallow routing, which leaves the loaded URL alone. -->
+		{#key page.url.search}
 			<FullQc
 				rootName={data.view.name}
 				prefixText={data.prefixText}
@@ -279,7 +277,7 @@
 
 {#if showsCountry}
 	<section id="geography" class="shadowy padded marged main-block heighted">
-		{#key entityKey}
+		{#key page.url.search}
 			<WorldMapSvg
 				rootId={data.view.dmId}
 				{indsByEntityType}
@@ -292,7 +290,7 @@
 
 {#if showsSubfields}
 	<section id="research-space" class="shadowy padded marged main-block heighted">
-		{#key entityKey}
+		{#key page.url.search}
 			<ConceptMap
 				rootId={data.view.dmId}
 				{indsByEntityType}
