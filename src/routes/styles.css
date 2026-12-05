@@ -85,6 +85,7 @@
 	--color-text: var(--color-theme-darktext);
 	--accent-text: var(--color-theme-darkgrey);
 	--highlight-text: var(--color-theme-darkblue);
+	--color-control: var(--color-theme-darkblue);
 
 	--badge-hit-bg: rgba(var(--color-range-80), 0.22);
 	--badge-hit-text: rgb(180, 110, 30);
@@ -123,6 +124,7 @@
 		--color-text: var(--color-theme-white);
 		--accent-text: var(--color-theme-pink);
 		--highlight-text: var(--color-theme-yellow);
+		--color-control: var(--color-theme-lightblue);
 
 		--badge-hit-bg: rgba(var(--color-range-80), 0.35);
 		--badge-hit-text: rgb(var(--color-range-95));

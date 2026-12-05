@@ -88,6 +88,8 @@
 		margin-left: var(--d2-shift);
 		transform: translateX(-50%);
 		--picker-bg: #ffffff70;
+		/* The face sits on a light veil in either scheme. */
+		--color-control: var(--color-theme-darkblue);
 	}
 
 	.sel-cover > :global(*) {

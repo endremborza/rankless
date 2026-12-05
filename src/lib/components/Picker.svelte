@@ -50,12 +50,12 @@
 		box-sizing: border-box;
 		max-width: 100%;
 		padding: 0.5em;
-		border: 1px solid var(--color-theme-darkblue);
+		border: 1px solid var(--color-control);
 		line-height: 1.3;
 		text-box: trim-both cap alphabetic;
 		text-align: center;
 		text-wrap: balance;
-		color: var(--color-theme-darkblue);
+		color: var(--color-control);
 		background: var(--picker-bg, transparent);
 		transition: background 0.15s;
 	}
