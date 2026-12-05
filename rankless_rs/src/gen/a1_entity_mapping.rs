@@ -98,6 +98,20 @@ impl NamespacedEntity for Institutions {
     const NS: &str = "a1_entity_mapping";
 }
 
+impl Entity for Cities {
+    type T = u16;
+    const N: usize = 6637;
+    const NAME: &str = "cities";
+}
+
+impl MappableEntity for Cities {
+    type KeyType = u64;
+}
+
+impl NamespacedEntity for Cities {
+    const NS: &str = "a1_entity_mapping";
+}
+
 impl Entity for Sources {
     type T = u16;
     const N: usize = 46571;
@@ -109,20 +123,6 @@ impl MappableEntity for Sources {
 }
 
 impl NamespacedEntity for Sources {
-    const NS: &str = "a1_entity_mapping";
-}
-
-impl Entity for Cities {
-    type T = u16;
-    const N: usize = 17245;
-    const NAME: &str = "cities";
-}
-
-impl MappableEntity for Cities {
-    type KeyType = u64;
-}
-
-impl NamespacedEntity for Cities {
     const NS: &str = "a1_entity_mapping";
 }
 
