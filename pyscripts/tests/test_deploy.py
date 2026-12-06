@@ -148,6 +148,13 @@ def test_user_count(tmp_path: Path) -> None:
     assert userdb.user_count(str(db)) == 2
 
 
+def test_the_routed_frontend_ports_are_read_back_from_the_upstreams() -> None:
+    sent = []
+    box = SimpleNamespace(_send_nginx_conf=lambda txt, _: sent.append(txt))
+    deploy.Transper.nginx_add_upstreams(box, [deploy.UpstreamConf([4200, 4201])])
+    assert deploy.routed_fe_ports(sent[0]) == [4200, 4201]
+
+
 def test_nginx_conf_keys_on_the_visitor_and_caps_renders() -> None:
     conf = deploy.render_nginx_conf(
         "server_name www.x;", "server_name api.x;", "www.x", "/c/be", "/c/fe"

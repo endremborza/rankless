@@ -160,12 +160,10 @@ cache-warm cache-validate-all:
 stress:
 	uv run -m pyscripts stress --ssh-host rankless-alpha $(ARGS)
 
-# Fleet serving ceiling: drive https://alpha through nginx (X-Loadtest token
-# lane: rate-limit exempt + cache bypass; needs LOADTEST_TOKEN in .env, applied
-# via `make sync_nginx_to_alpha`), then read the two yardsticks — the request
-# frequency where render latency (urt) degrades and where 5xx start — straight
-# from the nginx access log, which holds ours + external traffic uniformly. The
-# before/after gate for FE + serving perf changes; e.g. `make capacity
+# Fleet serving ceiling: drive https://alpha through nginx, signed in (ALPHA_BASIC_AUTH in
+# .env) past its limits and caches, then read the two yardsticks — the request frequency
+# where render latency (urt) degrades and where 5xx start — from the box's request log.
+# The before/after gate for FE + serving perf changes; e.g. `make capacity
 # ARGS="--restart"`.
 capacity:
 	uv run -m pyscripts stress capacity $(ARGS)

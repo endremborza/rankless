@@ -163,6 +163,7 @@ FE_BUILD_NAMES = services.FE_BUILD_NAMES
 FE_BUILD_PORTS_STARTS = [4000, 4200]
 NGINX_AVDIR, NGINX_ENDIR = [f"/etc/nginx/sites-{s}" for s in ["available", "enabled"]]
 UPSTREAM_ETC_FNAME = "app_upstreams"
+UPSTREAMS_COMM = f"cat {NGINX_AVDIR}/{UPSTREAM_ETC_FNAME}"
 
 be_service_name = services.BACKEND_UNIT
 tunnel_service_name = "rankless-tunnel.service"
@@ -190,28 +191,6 @@ def key_path() -> str:
 
 
 ubuntu24_image_id = "ami-0f67ca03a667867bb"
-
-line_rex = re.compile(
-    r'(.*?) \-.*\-.*\[(.*)\].*"([A-Z]+) (.*?)" (\d\d\d) (\d+) "(.*)" "(.*)"'
-    r'rt=(.*?) uct="(.*?)" uht="(.*?)" urt="(.*?)" cs=(\S+) host=(\S+)'
-)
-
-line_cols = [
-    "addr",
-    "time",
-    "r",
-    "p",
-    "code",
-    "size",
-    "referrer",
-    "agent",
-    "rt",
-    "uct",
-    "uht",
-    "urt",
-    "cs",
-    "host",
-]
 
 
 @dataclass
@@ -479,6 +458,12 @@ map $login_skip_cache $login_global_key {{
         return 200 "User-agent: *\\nDisallow: /\\n";
     }"""
     return maps, gate, robots
+
+
+def routed_fe_ports(upstreams: str) -> list[int]:
+    """The frontend workers nginx sends requests to, from the box's upstreams conf."""
+    [block] = re.findall(rf"upstream {FE_UPSTREAM} \{{(.*?)\}}", upstreams, re.DOTALL)
+    return [int(port) for port in re.findall(r"server [\d.]+:(\d+)", block)]
 
 
 def htpasswd_line(credentials: str) -> str:
@@ -807,15 +792,7 @@ class Transper:
         ]
         active_start_port = 0
         try:
-            usconf = self.ssh.run(f"cat {NGINX_AVDIR}/{UPSTREAM_ETC_FNAME}")
-            upnext = False
-            for line in usconf.split("\n"):
-                if upnext:
-                    found = re.findall(r"server \d+\.\d+\.\d+\.\d+\:(\d+)", line)
-                    active_start_port = int(found[0])
-                    break
-                if FE_UPSTREAM in line:
-                    upnext = True
+            active_start_port = routed_fe_ports(self.ssh.run(UPSTREAMS_COMM))[0]
         except Exception:
             pass
         return sorted(confiter, key=lambda c: c.start_port == active_start_port)
@@ -1258,27 +1235,6 @@ upstream {BE_UPSTREAM} {{
         rem_bytes, full_pct = map(int, cmatch)
         return rem_bytes, full_pct
 
-    def get_nginx_logs_df(self, minutes=3, n=10_000):
-        logtail = self.ssh.run(f"tail -{n} /var/log/nginx/access.log")
-        return (
-            pd.DataFrame(
-                map(
-                    lambda e: e[0],
-                    filter(None, map(line_rex.findall, logtail.split("\n"))),
-                ),
-                columns=line_cols,  # pyright: ignore[reportArgumentType]
-            )
-            .assign(
-                t=lambda df: df["time"].pipe(
-                    pd.to_datetime, format="%d/%b/%Y:%H:%M:%S %z"
-                ),
-                rt=lambda df: df["rt"].apply(tryfloat),
-                urt=lambda df: df["urt"].apply(tryfloat),
-                code=lambda df: df["code"].astype(int),
-            )
-            .loc[lambda df: df["t"] > (df["t"].max() - dt.timedelta(minutes=minutes))]
-        )
-
     def _depcomm(self, comm: str):
         self.ssh.run(f"cd {self.deploy_dir};source ~/.profile;{comm}")
 
@@ -1659,13 +1615,6 @@ def associate_id(inst, live: bool):
     ec2c().associate_address(InstanceId=inst.id, AllocationId=ipa.alloc_id)
     inst.reload()
     return inst
-
-
-def tryfloat(s):
-    try:
-        return float(s)
-    except Exception:
-        return float("nan")
 
 
 def _local_tpr():

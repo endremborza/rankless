@@ -3,10 +3,19 @@
     uv run -m pyscripts stress --corpus slugs.gz --ssh-host rankless-alpha   # DEFAULT: meltdown
     uv run -m pyscripts stress capacity                    # fleet ceiling (= `make capacity`)
     uv run -m pyscripts stress capacity --worker-port 4000 --restart   # one worker, isolated
+    uv run -m pyscripts stress corpus --start 2026-11-30T14:00 --end 2026-11-30T15:00 --corpus c.gz
+    uv run -m pyscripts stress replay --corpus c.gz --speedup 3 --procs 8 [--raw]
+    uv run -m pyscripts stress log --minutes 10            # what the box's request log says
     uv run -m pyscripts stress feleak --abort --corpus slugs.gz --ssh-host rankless-alpha \
         --worker-port 4200 --local-port 14005 --restart   # single-worker leak regression test
     uv run -m pyscripts stress churn --corpus slugs.gz
     uv run -m pyscripts stress sample --ssh-host rankless-alpha
+
+The alpha is private, and every phase that goes through its front door signs in with
+the login in ALPHA_AUTH_VAR (from the environment or `.env`). Signed in, a request has no per-visitor limit, so one
+machine can send what thousands of visitors would; the proxy caches and the box-wide
+cap on renders in flight stay, which is what live's visitors get. `--raw` (always on in
+`capacity`) adds LOADTEST_HEADER, which skips those too: what the box alone can do.
 
 `meltdown` (DEFAULT) tears the FE deployment down: a bounded abort-flood
 (requests that disconnect MID-RENDER — the real leak trigger) round-robin across
@@ -15,26 +24,25 @@ client aborts before the response finishes; live hits this via nginx->bun
 upstream timeouts/resets. Add `--abort` to `feleak` for the isolated single-worker
 version (the fix's regression test: RSS climbs = leak, flat = ok). `capacity`
 (= `make capacity`) measures the serving ceiling of the WHOLE active fleet
-through the real path: it drives https://alpha from wherever it is invoked,
-carrying the secret X-Loadtest token (LOADTEST_TOKEN in .env, rendered into the
-alpha nginx conf by `make sync_nginx_to_alpha`) that exempts it from the per-IP
-rate limit and bypasses the proxy caches. nginx round-robins the fleet, gzip
-keeps the bandwidth off-box-friendly, and — the point — every test request is
-an access-log line, uniform with the concurrent external traffic (alpha is
-public). The report pulls the log and prints the two yardsticks: the total
-request frequency where render latency degrades (log `urt`, upstream response
-time — immune to client-link drain, unlike `rt`) and where 5xx start; 429s
-would reveal the rate limiter throttling SSR fetches, `hit` a broken cache
-bypass. Levels are per-worker concurrency (total = level x fleet size, size
-detected via deploy.py). `--worker-port` instead ramps ONE tunneled worker over
-loopback — the nginx-free pure-bun baseline for isolation work. Use capacity
-before/after a perf change (sync FE / restart backend, re-run).
+through the real path: it drives https://alpha from wherever it is invoked, nginx
+round-robins the fleet, gzip keeps the bandwidth off-box-friendly, and every test
+request is a line of the box's request log. The report pulls that log and prints the
+two yardsticks: the request frequency where render latency degrades (log `urt`,
+upstream response time — immune to client-link drain, unlike `rt`) and where 5xx
+start; `hit` above zero means the cache bypass is broken. Levels are per-worker
+concurrency (total = level x fleet size). `--worker-port` instead ramps ONE tunneled
+worker over loopback — the nginx-free pure-bun baseline for isolation work. Use
+capacity before/after a perf change (sync FE / restart backend, re-run).
 `churn` (T3) hammers tree computes over a slug corpus (lines like
 `authors/some-slug`, `.gz` ok) with fixed concurrency, cycling shuffled slugs
-across random tids; emits periodic JSONL stats. `replay` (T6) re-fires a real
-nginx request stream (TSV: offset-seconds, host, path) at original timing
-compressed by --speedup, hosts rewritten via --host-map — pages exercise the
-FE fleet, `/v1` lines carry the true endpoint mix. `feleak` isolates ONE bun FE
+across random tids; emits periodic JSONL stats. `corpus` writes a window of live's
+archived requests (ramore's store, the page and data GETs live answered or shed) as
+gzipped TSV (offset-seconds, path), and `replay` (T6) re-fires it at original timing compressed
+by --speedup — pages exercise the FE fleet, `/v1` lines carry the true endpoint mix.
+One Python process tops out near 100 req/s, so --procs splits the corpus; several
+machines split it with --shard i/n. A client's own timings include its queue: judge a
+run by `log`, which sums up the drivers' lines of the box's request log. `feleak`
+isolates ONE bun FE
 worker: it opens an SSH tunnel to that worker's port, floods it with page
 renders from THIS machine at lean concurrency, and samples the worker's cgroup
 RSS over SSH — measuring the bun leak with zero cross-worker CPU contention (the
@@ -43,9 +51,6 @@ concurrency must stay ~2/worker or render latency collapses and the leak stalls)
 `sample` reads the backend cgroup + user@ PSI over SSH every interval into a CSV
 — PSI is what oomd kills on, so it is a first-class column. The sampler outlives
 the target dying: a row with an `err` marker records the outage window.
-
-Standalone-runnable (stdlib + httpx only): scp this file to a box and
-`uv run --with httpx stress.py replay ...` — no repo needed there.
 """
 
 import argparse
@@ -53,25 +58,37 @@ import asyncio
 import contextlib
 import gzip
 import json
-import os
+import multiprocessing
 import random
 import re
 import shlex
 import socket
 import subprocess
 import time
+import tomllib
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Literal, TYPE_CHECKING
-from urllib.parse import quote_plus
+from urllib.parse import quote_plus, urlsplit
 
 import httpx
+from dotenv import load_dotenv
+
+from pyscripts import hosts
+from wire.rankless_server.responses import TREE_SPECS
 
 if TYPE_CHECKING:
-    from pyscripts.deploy import Transper
+    import pandas as pd
 
-LOG_DIR = Path(__file__).parent.parent / "logs" / "stress"
+load_dotenv()
+
+REPO = Path(__file__).parent.parent
+LOG_DIR = REPO / "logs" / "stress"
+REQUEST_LOG = "/var/log/nginx/ramore.log"
+REQUEST_FIELDS = ["t", "path", "status", "ua", "urt", "cs"]
+# A route that signs someone in or out, or writes: never replayed.
+UNREPLAYED = r"^/(?:login|logout|callback|dev-login|admin|api|mcp|email-preferences)\b"
 CG_USER = "/sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service"
 CG_BE = f"{CG_USER}/app.slice/rankless-backend.service"
 # Payload/latency problems worth flagging on their own (product perf debt, not
@@ -153,11 +170,6 @@ def load_corpus(path: Path) -> list[tuple[str, str]]:
     return pairs
 
 
-def get_tids(base: str) -> dict[str, int]:
-    specs = httpx.get(f"{base}/v1/specs", timeout=30).json()["specs"]
-    return {rt: len(ss) for rt, ss in specs.items()}
-
-
 async def get_once(client: httpx.AsyncClient, url: str, stats: WindowStats) -> None:
     t0 = time.monotonic()
     try:
@@ -187,19 +199,27 @@ async def report_loop(
             print(line, flush=True)
 
 
+def driver_ua(phase: str) -> str:
+    return f"rankless-{phase}"
+
+
 def make_client(
-    concurrency: int, timeout: float, headers: dict[str, str] | None = None
+    args: argparse.Namespace, base: str, concurrency: int, raw: bool = False
 ) -> httpx.AsyncClient:
+    """A client for the phase's load on `base`, signed in where that is the alpha."""
+    on_alpha = urlsplit(base).netloc in (hosts.ALPHA_DOMAIN, hosts.ALPHA_BACKEND)
+    agent = {"User-Agent": driver_ua(args.phase)}
     return httpx.AsyncClient(
+        auth=hosts.alpha_login() if on_alpha else None,
         limits=httpx.Limits(max_connections=concurrency + 4),
-        timeout=httpx.Timeout(timeout, connect=15),
-        headers=headers,
+        timeout=httpx.Timeout(args.timeout, connect=15),
+        headers=agent | dict([hosts.LOADTEST_HEADER]) if raw else agent,
     )
 
 
 async def churn(args: argparse.Namespace) -> None:
     corpus = load_corpus(Path(args.corpus))
-    tids = get_tids(args.base)
+    tids = {rt: len(ss) for rt, ss in TREE_SPECS["specs"].items()}
     corpus = [(rt, slug) for rt, slug in corpus if rt in tids]
     print(f"corpus: {len(corpus)} slugs, tids: {tids}")
 
@@ -220,7 +240,7 @@ async def churn(args: argparse.Namespace) -> None:
             await get_once(client, url, stats)
         stop.set()
 
-    async with make_client(args.concurrency, args.timeout) as client:
+    async with make_client(args, args.base, args.concurrency) as client:
         await asyncio.gather(
             report_loop(stats, out_path, args.report_every, stop),
             *(worker(client) for _ in range(args.concurrency)),
@@ -228,30 +248,95 @@ async def churn(args: argparse.Namespace) -> None:
     print(f"done: {out_path}")
 
 
-async def replay(args: argparse.Namespace) -> None:
-    # Corpus lines: "offset_s<TAB>host<TAB>path" (see the extraction awk in
-    # docs of the stress plan); --host-map rewrites log hosts to target bases.
-    base_map = dict(kv.split("=", 1) for kv in args.host_map.split(","))
-    path = Path(args.corpus)
-    opener = gzip.open if path.suffix == ".gz" else open
-    events = []
-    with opener(path, "rt") as fh:
-        for ln in fh:
-            parts = ln.rstrip("\n").split("\t")
-            if len(parts) == 3 and parts[1] in base_map:
-                events.append((float(parts[0]), base_map[parts[1]], parts[2]))
-    events.sort(key=lambda e: e[0])
-    span = events[-1][0] - events[0][0]
-    print(f"replay: {len(events)} events / {span / 3600:.2f}h, x{args.speedup}")
+def archive_dir() -> Path:
+    """Where ramore keeps live's requests, a parquet file per day."""
+    config = tomllib.loads((REPO / "ramore.toml").read_text())
+    return REPO / config["store"] / "archive"
 
-    out_path = LOG_DIR / f"replay-{datetime.now():%m%d-%H%M}.jsonl"
+
+def corpus(args: argparse.Namespace) -> None:
+    """A window of live's archived requests as a replay corpus: what live answered and
+    what it shed. A redirect nginx sent itself (to https, to www) is left out: the alpha
+    would answer its path with a page."""
+    import pandas as pd
+    import pyarrow.compute as pc
+    import pyarrow.parquet as pq
+
+    start, end = (pd.Timestamp(t, tz="UTC") for t in (args.start, args.end))
+    archive = archive_dir()
+    cols = ["t", "method", "path", "status", "urt"]
+    parts = []
+    for day in pd.date_range(start.normalize(), end, freq="1D", inclusive="left"):
+        file = archive / f"year_month={day:%Y-%m}" / f"day={day:%d}" / "data.parquet"
+        table = pq.ParquetFile(file).read(columns=cols)
+        parts.append(
+            table.filter(
+                (pc.field("t") >= start)
+                & (pc.field("t") < end)
+                & (pc.field("method") == "GET")
+                & ((pc.field("status") < 400) | (pc.field("status") == 503))
+            ).to_pandas()
+        )
+    df = pd.concat(parts).sort_values("t")
+    own_redirect = df["status"].between(300, 399) & df["urt"].isna()
+    df = df[~df["path"].str.contains(UNREPLAYED) & ~own_redirect]
+    offsets = (df["t"] - start).dt.total_seconds()
+    with gzip.open(args.corpus, "wt") as fh:
+        fh.writelines(f"{o:.3f}\t{p}\n" for o, p in zip(offsets, df["path"]))
+    print(
+        f"corpus: {len(df)} requests, {len(df) / (end - start).total_seconds():.0f}/s"
+    )
+
+
+def replay(args: argparse.Namespace) -> None:
+    with gzip.open(args.corpus, "rt") as fh:
+        lines = [ln.rstrip("\n").split("\t", 1) for ln in fh]
+    events = [(float(offset), pth) for offset, pth in lines]
+    span = events[-1][0] - events[0][0]
+    shard, n_shards = map(int, args.shard.split("/"))
+    n = n_shards * args.procs
+    print(
+        f"replay: {len(events)} requests / {span / 3600:.2f}h, x{args.speedup}, "
+        f"{args.procs} of {n} processes"
+    )
+    start = time.time() + 2
+    procs = [
+        multiprocessing.Process(
+            target=_replay_proc,
+            args=(args, events[i::n], events[0][0], start, i),
+        )
+        for i in range(shard * args.procs, (shard + 1) * args.procs)
+    ]
+    for proc in procs:
+        proc.start()
+    for proc in procs:
+        proc.join()
+    failed = sum(proc.exitcode != 0 for proc in procs)
+    if failed:
+        raise SystemExit(f"{failed} of {len(procs)} replay processes failed")
+
+
+def _replay_proc(
+    args: argparse.Namespace,
+    events: list[tuple[float, str]],
+    t_zero: float,
+    start: float,
+    idx: int,
+) -> None:
+    asyncio.run(_replay(args, events, t_zero, start, idx))
+
+
+async def _replay(
+    args: argparse.Namespace,
+    events: list[tuple[float, str]],
+    t_zero: float,
+    start: float,
+    idx: int,
+) -> None:
+    out_path = LOG_DIR / f"replay-{datetime.now():%m%d-%H%M}-{idx}.jsonl"
     stats = WindowStats()
     stop = asyncio.Event()
     sem = asyncio.Semaphore(args.concurrency)
-    # From one address, alpha's per-client limits would shed the replay: with the
-    # token it takes the capacity lane (no limits, no proxy cache).
-    token = os.environ.get("LOADTEST_TOKEN")
-    headers = {"X-Loadtest": token, "User-Agent": REPLAY_UA} if token else None
 
     async def fire(client: httpx.AsyncClient, url: str) -> None:
         try:
@@ -260,25 +345,25 @@ async def replay(args: argparse.Namespace) -> None:
             sem.release()
 
     async def producer(client: httpx.AsyncClient) -> None:
-        t_zero, start = events[0][0], time.monotonic()
         pending = set()
-        for off, base, pth in events:
-            delay = start + (off - t_zero) / args.speedup - time.monotonic()
+        for off, pth in events:
+            delay = start + (off - t_zero) / args.speedup - time.time()
             if delay > 0:
                 await asyncio.sleep(delay)
             await sem.acquire()
-            task = asyncio.create_task(fire(client, base + pth))
+            host = hosts.ALPHA_BACKEND if pth.startswith("/v1") else hosts.ALPHA_DOMAIN
+            task = asyncio.create_task(fire(client, f"https://{host}{pth}"))
             pending.add(task)
             task.add_done_callback(pending.discard)
         while pending:
             await asyncio.sleep(1)
         stop.set()
 
-    async with make_client(args.concurrency, args.timeout, headers) as client:
+    site = f"https://{hosts.ALPHA_DOMAIN}"
+    async with make_client(args, site, args.concurrency, args.raw) as client:
         await asyncio.gather(
             report_loop(stats, out_path, args.report_every, stop), producer(client)
         )
-    print(f"done: {out_path}")
 
 
 @contextlib.contextmanager
@@ -364,6 +449,15 @@ def detect_fe(host: str) -> list[tuple[str, int]]:
     pairs = [(m[1], int(m[2])) for m in re.finditer(r"frontend-(\w+)@(\d+)", out)]
     assert pairs, "no running FE workers found on the box"
     return sorted(pairs, key=lambda cp: cp[1])
+
+
+def routed_fe(host: str) -> list[tuple[str, int]]:
+    """The running FE workers nginx sends requests to. A reboot starts both slots."""
+    from pyscripts.deploy import UPSTREAMS_COMM, routed_fe_ports
+
+    conf = subprocess.check_output(["ssh", host, UPSTREAMS_COMM], text=True, timeout=25)
+    ports = routed_fe_ports(conf)
+    return [worker for worker in detect_fe(host) if worker[1] in ports]
 
 
 def fleet_stat(host: str, workers: list[tuple[str, int]]) -> tuple[int, int, int]:
@@ -527,15 +621,15 @@ async def feleak(args: argparse.Namespace) -> None:
             )
 
     with out_path.open("a") as fh:
-        async with make_client(args.concurrency, args.timeout) as client:
+        async with make_client(args, base, args.concurrency) as client:
             await asyncio.gather(
                 sampler(fh), *(flood(client) for _ in range(args.concurrency))
             )
     print(f"done: {out_path}")
 
 
-CAPACITY_UA = "rankless-capacity"
-REPLAY_UA = "rankless-replay"
+# The phases whose requests nginx logs.
+FRONT_DOOR_PHASES = ["capacity", "churn", "replay"]
 CAP_HEADER = (
     f"{'conc/w':>6} {'total':>6} {'req/s':>7} {'p50ms':>6} {'p99ms':>6} "
     f"{'MB/s':>6} {'wire':>6} {'err%':>5}"
@@ -553,7 +647,7 @@ def fmt_cap_row(r: dict) -> str:
 
 
 async def capacity_ramp(
-    args: argparse.Namespace, base_root: str, headers: dict[str, str], n_workers: int
+    args: argparse.Namespace, base_root: str, n_workers: int
 ) -> list[dict]:
     """Ramp completing-request concurrency against `base_root` and print the
     client-side curve. Levels are per-worker and may be fractional (0.5 = one
@@ -582,7 +676,7 @@ async def capacity_ramp(
                 await get_once(client, base + quote_plus(slug), stats)
 
         t0 = time.time()
-        async with make_client(total, args.timeout, headers) as client:
+        async with make_client(args, base_root, total, raw=True) as client:
             await asyncio.gather(*(one(client) for _ in range(total)))
         w = stats.flush()
         errs = sum(v for k, v in w["by_status"].items() if not k.startswith("2"))
@@ -603,58 +697,89 @@ async def capacity_ramp(
 
 
 def capacity_fleet(args: argparse.Namespace) -> None:
-    """Drive the whole fleet through nginx via the X-Loadtest lane (see module
-    docstring), then draw the yardsticks from the access log — where our
-    requests and concurrent external traffic are uniform lines."""
-    from pyscripts.deploy import ALPHA_DOMAIN, get_running_tpr
-
-    token = os.environ.get("LOADTEST_TOKEN")
-    assert token, "LOADTEST_TOKEN not in env (.env) — see setup_nginx in deploy.py"
-    tpr = get_running_tpr(False)
-    conf = tpr.get_fe_systems()[-1]  # active (nginx-routed) slot
-    print(f"fleet: {conf.n_procs} active workers from port {conf.start_port}")
+    """Drive the whole fleet through nginx, past its limits and caches, then draw the
+    yardsticks from the box's request log."""
+    workers = routed_fe(args.ssh_host)
+    print(f"fleet: {len(workers)} active workers from port {workers[0][1]}")
+    request_log(
+        args.ssh_host, time.time()
+    )  # a box that keeps none fails before the ramp
     if args.restart:
         print("restarting the active fleet (brief public blip) ...")
-        for service in tpr._iter_conf_services(conf):
-            service.restart()
-        while tpr._validate_fe(conf):
-            pass
-    headers = {"X-Loadtest": token, "User-Agent": CAPACITY_UA}
-    rows = asyncio.run(
-        capacity_ramp(args, f"https://{ALPHA_DOMAIN}", headers, conf.n_procs)
-    )
-    capacity_report(tpr, rows)
+        for _, port in workers:
+            restart_fe_worker(args.ssh_host, port)
+    base = f"https://{hosts.ALPHA_DOMAIN}"
+    rows = asyncio.run(capacity_ramp(args, base, len(workers)))
+    log = request_log(args.ssh_host, rows[0]["t0"])
+    merge_log_windows(log[log["ua"] == driver_ua(args.phase)], rows)
+    capacity_report(rows)
 
 
-def merge_log_windows(
-    df, rows: list[dict], page_host: str, be_host: str, ua: str
-) -> None:
-    """Fold each level's nginx-log window into its row. Every request is a log
-    line: the frequency axis is total FE-host req/s (ours + external, assets
-    included); `urt` (upstream response time) is the render-side latency,
-    immune to client-link drain, from OUR lines only (split by user agent)."""
+def request_log(host: str, since: float) -> "pd.DataFrame":
+    """The box's request log (ramore's JSON lines) from `since` (epoch seconds) on."""
     import pandas as pd
 
-    def p_ms(series, q: float) -> int | None:
-        v = series.quantile(q)
-        return None if pd.isna(v) else round(v * 1e3)
+    keep = f"awk -F'\"' -v since={since} '$4 >= since' {REQUEST_LOG} | gzip -1"
+    out = subprocess.check_output(["ssh", host, f"set -o pipefail; {keep}"])
+    lines = gzip.decompress(out).splitlines()
+    rows = [json.loads(ln.decode(errors="replace")) for ln in lines]
+    df = pd.DataFrame(rows, columns=REQUEST_FIELDS)
+    df["urt"] = df["urt"].map(upstream_seconds)
+    return df.astype({"t": float, "status": int, "urt": float})
 
+
+def upstream_seconds(urt: str) -> float:
+    """nginx's `$upstream_response_time` summed over the attempts it lists, NaN where
+    nginx answered by itself."""
+    times = re.findall(r"\d+\.\d+", urt)
+    return sum(map(float, times)) if times else float("nan")
+
+
+def log_report(df: "pd.DataFrame") -> None:
+    """The drivers' lines of the request log by what they asked for. `shed` is nginx's
+    own 503, sent without reaching a worker; `5xx` is every other."""
+    ours = df[df["ua"].isin(map(driver_ua, FRONT_DOOR_PHASES))]
+    if ours.empty:
+        raise SystemExit("no driver request in the log's window")
+    span = max(ours["t"].max() - ours["t"].min(), 1.0)
+    print(f"{len(ours)} requests in {span:.0f} s, {len(ours) / span:.0f}/s")
+    print(
+        f"{'':>16} {'n':>8} {'/s':>6} {'p50':>6} {'p95':>6} {'p99':>6} "
+        f"{'5xx':>6} {'shed':>6} {'429':>6} {'hit%':>5}"
+    )
+    for kind, g in ours.groupby(ours["path"].map(request_kind)):
+        shed = (g["status"] == 503) & g["urt"].isna()
+        q = [_p_ms(g["urt"], x) for x in (0.5, 0.95, 0.99)]
+        print(
+            f"{kind:>16} {len(g):>8} {len(g) / span:>6.1f} "
+            f"{q[0]!s:>6} {q[1]!s:>6} {q[2]!s:>6} "
+            f"{((g['status'] >= 500) & ~shed).sum():>6} {shed.sum():>6} "
+            f"{(g['status'] == 429).sum():>6} {100 * (g['cs'] == 'HIT').mean():>5.1f}"
+        )
+
+
+def request_kind(path: str) -> str:
+    first, _, rest = path.lstrip("/").split("?")[0].partition("/")
+    if first == "v1":
+        return f"/v1/{rest.split('/')[0]}"
+    return f"/{first}"
+
+
+def _p_ms(series: "pd.Series", q: float) -> int | None:
+    v = series.quantile(q)
+    return None if v != v else round(v * 1e3)
+
+
+def merge_log_windows(log: "pd.DataFrame", rows: list[dict]) -> None:
+    """Fold each level's window of the driver's log lines into its row. `urt` (upstream
+    response time) is the render-side latency, immune to client-link drain."""
     for r in rows:
-        t0, t1 = (pd.Timestamp(r[k], unit="s", tz="UTC") for k in ("t0", "t1"))
-        w = df[(df["t"] >= t0) & (df["t"] < t1)]
-        dur = max(r["t1"] - r["t0"], 1e-9)
-        fe = w[w["host"] == page_host]
-        ours = fe[fe["agent"] == ua]
-        be = w[w["host"] == be_host]
-        r["log_rps"] = round(len(fe) / dur, 1)
-        r["ext_rps"] = round((len(fe) - len(ours)) / dur, 1)
-        r["urt_p50_ms"] = p_ms(ours["urt"], 0.5)
-        r["urt_p99_ms"] = p_ms(ours["urt"], 0.99)
-        r["be_rps"] = round(len(be) / dur, 1)
-        r["be_p50_ms"] = p_ms(be["urt"], 0.5)
-        r["log_5xx"] = int((w["code"] >= 500).sum())
-        r["log_429"] = int((w["code"] == 429).sum())
-        r["our_hits"] = int((ours["cs"] == "HIT").sum())  # >0 = cache bypass broken
+        w = log[(log["t"] >= r["t0"]) & (log["t"] < r["t1"])]
+        r["log_rps"] = round(len(w) / max(r["t1"] - r["t0"], 1e-9), 1)
+        r["urt_p50_ms"] = _p_ms(w["urt"], 0.5)
+        r["urt_p99_ms"] = _p_ms(w["urt"], 0.99)
+        r["log_5xx"] = int((w["status"] >= 500).sum())
+        r["hits"] = int((w["cs"] == "HIT").sum())  # >0 = cache bypass broken
 
 
 def yardsticks(rows: list[dict]) -> tuple[dict | None, dict | None, str]:
@@ -673,24 +798,17 @@ def yardsticks(rows: list[dict]) -> tuple[dict | None, dict | None, str]:
     return degrade, first_err, key
 
 
-def capacity_report(tpr: "Transper", rows: list[dict]) -> None:
-    from pyscripts.deploy import ALPHA_BACKEND, ALPHA_DOMAIN
-
-    span_min = (time.time() - rows[0]["t0"]) / 60 + 2
-    n_lines = min(600_000, max(60_000, int(span_min * 60 * 500)))
-    df = tpr.get_nginx_logs_df(minutes=span_min, n=n_lines)
-    merge_log_windows(df, rows, ALPHA_DOMAIN, ALPHA_BACKEND, CAPACITY_UA)
-    print("\n== nginx-log view (req/s = all FE-host lines, ours + external) ==")
+def capacity_report(rows: list[dict]) -> None:
+    print("\n== request-log view ==")
     print(
-        f"{'conc/w':>6} {'req/s':>7} {'ext':>5} {'be/s':>6} {'urt50':>6} "
-        f"{'urt99':>6} {'be50':>5} {'err%':>5} {'5xx':>5} {'429':>5} {'hit':>4}"
+        f"{'conc/w':>6} {'req/s':>7} {'urt50':>6} {'urt99':>6} "
+        f"{'err%':>5} {'5xx':>5} {'hit':>4}"
     )
     for r in rows:
         print(
-            f"{r['conc']:>6} {r['log_rps']:>7} {r['ext_rps']:>5} {r['be_rps']:>6} "
-            f"{str(r['urt_p50_ms']):>6} {str(r['urt_p99_ms']):>6} "
-            f"{str(r['be_p50_ms']):>5} {r['err_pct']:>5.1f} {r['log_5xx']:>5} "
-            f"{r['log_429']:>5} {r['our_hits']:>4}"
+            f"{r['conc']:>6} {r['log_rps']:>7} {r['urt_p50_ms']!s:>6} "
+            f"{r['urt_p99_ms']!s:>6} {r['err_pct']:>5.1f} {r['log_5xx']:>5} "
+            f"{r['hits']:>4}"
         )
     degrade, first_err, key = yardsticks(rows)
     base, top_rps = rows[0][key], max(r["log_rps"] for r in rows)
@@ -775,7 +893,7 @@ def _sample_row(host: str) -> list:
 
 def main(
     phase: Literal[
-        "meltdown", "capacity", "churn", "replay", "feleak", "sample"
+        "meltdown", "capacity", "churn", "corpus", "replay", "log", "feleak", "sample"
     ] = "meltdown",
     *,
     base: str | None = None,
@@ -783,7 +901,12 @@ def main(
     concurrency: int = 16,
     hours: float = 8.0,
     speedup: float = 1.0,
-    host_map: str | None = None,
+    start: str = "",
+    end: str = "",
+    procs: int = 1,
+    shard: str = "0/1",
+    raw: bool = False,
+    minutes: float = 10.0,
     timeout: float = 120.0,
     report_every: int = 60,
     ssh_host: str = "rankless-alpha",
@@ -804,32 +927,16 @@ def main(
     _run_phases(argparse.Namespace(**locals()))
 
 
-def _alpha_targets() -> tuple[str, str]:
-    """Default (--base, --host-map): alpha's backend, and alpha answering for the live hosts."""
-    try:
-        from pyscripts import hosts
-    except ImportError:
-        raise SystemExit(
-            "--base and --host-map are required where the repo is not importable"
-        )
-    base = f"https://{hosts.ALPHA_BACKEND}"
-    live_to_alpha = {
-        hosts.LIVE_DOMAIN: f"https://{hosts.ALPHA_DOMAIN}",
-        hosts.LIVE_BACKEND: base,
-    }
-    return base, ",".join(f"{live}={alpha}" for live, alpha in live_to_alpha.items())
-
-
 def _run_phases(args: argparse.Namespace) -> None:
     with contextlib.suppress(OSError):
         LOG_DIR.mkdir(parents=True, exist_ok=True)
     if args.phase == "sample":
         sample(args)
         return
-    if args.base is None or args.host_map is None:
-        base, host_map = _alpha_targets()
-        args.base = args.base or base
-        args.host_map = args.host_map or host_map
+    if args.phase == "log":
+        log_report(request_log(args.ssh_host, time.time() - args.minutes * 60))
+        return
+    args.base = args.base or f"https://{hosts.ALPHA_BACKEND}"
     if args.phase == "meltdown":
         meltdown(args)  # auto-builds a corpus from --base if --corpus omitted
         return
@@ -841,7 +948,7 @@ def _run_phases(args: argparse.Namespace) -> None:
                 restart_fe_worker(args.ssh_host, args.worker_port)
             with ssh_tunnel(args.ssh_host, args.local_port, args.worker_port):
                 base = f"http://127.0.0.1:{args.local_port}"
-                asyncio.run(capacity_ramp(args, base, {"User-Agent": CAPACITY_UA}, 1))
+                asyncio.run(capacity_ramp(args, base, 1))
         else:
             capacity_fleet(args)
         return
@@ -857,10 +964,7 @@ def _run_phases(args: argparse.Namespace) -> None:
         with ssh_tunnel(args.ssh_host, args.local_port, args.worker_port):
             asyncio.run(feleak(args))
         return
-    asyncio.run({"churn": churn, "replay": replay}[args.phase](args))
-
-
-if __name__ == "__main__":  # standalone copy on a box: pip install protocli
-    from protocli import _build_parser
-
-    _run_phases(_build_parser("stress", main).parse_args())
+    if args.phase == "churn":
+        asyncio.run(churn(args))
+        return
+    {"corpus": corpus, "replay": replay}[args.phase](args)

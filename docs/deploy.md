@@ -305,7 +305,7 @@ muwo's own checks and its benchmark suite (ubemmer's `muwo`, whose `compare` als
 
 `uv run -m pyscripts stress <phase>` (`pyscripts/stress.py`, whose docstring covers every phase) loads the alpha signed in; `ramore box --config-file ramore-alpha.toml` first gives a fresh box its request log.
 
-- `corpus --start <UTC> --end <UTC> --corpus <file>` writes a window of live's archived requests (`ARCHIVE`), without the routes that sign in or write (`UNREPLAYED`).
+- `corpus --start <UTC> --end <UTC> --corpus <file>` writes a window of live's requests from ramore's archive, without the routes that sign in or write (`UNREPLAYED`).
 - `replay --corpus <file> --speedup <n> --procs <n>` sends it at n times its pace, `--shard i/n` splitting it over machines that each hold the corpus, the code and `ALPHA_AUTH_VAR`. `--raw` adds `LOADTEST_HEADER`.
 - `log --minutes <n>` sums up the drivers' requests from the box's request log by route: upstream times, failures, what nginx shed. It is the measure of a run; a driver's own timings include its queue.
 - `make capacity` ramps page renders past the caches to the frontend's ceiling.
