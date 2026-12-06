@@ -36,12 +36,14 @@ export async function firstLevelOrder(page: Page): Promise<number[]> {
 	});
 }
 
-// An entity page with its tree controls drawn and its requests done.
-export async function openTree(page: Page, url: string) {
-	await page.goto(url, { waitUntil: 'load' });
-	await page.waitForSelector(YEAR_SELECT, { timeout: 20_000 });
+// A page with `selector` drawn and its requests done, so its controls, drawn by the server, answer.
+export async function openPage(page: Page, url: string, selector: string) {
+	await page.goto(url);
+	await page.waitForSelector(selector, { timeout: 20_000 });
 	await page.waitForLoadState('networkidle');
 }
+
+export const openTree = (page: Page, url: string) => openPage(page, url, YEAR_SELECT);
 
 // The sitemap's first institution, opened by `openTree`; the test skips when there is none.
 export async function openFirstInstitution(page: Page): Promise<string> {

@@ -1,5 +1,6 @@
 import { type Page } from '@playwright/test';
 import { expect, test } from './coverage/fixtures';
+import { openPage } from './helpers';
 import { TABLE_PAGE_SIZE } from '../src/lib/table-utils';
 import { TOP_N } from '../src/lib/wire/rankless_rs/metrics';
 
@@ -7,6 +8,8 @@ import { TOP_N } from '../src/lib/wire/rankless_rs/metrics';
 // click reorders the loaded rows only, page-local columns cost one metric-values call per page.
 
 test.describe.configure({ timeout: 120_000 });
+
+const openTable = (page: Page, url: string) => openPage(page, url, 'tbody tr');
 
 async function ranks(page: Page): Promise<number[]> {
 	return page.$$eval('tbody td.col-rank', (tds) =>
@@ -72,8 +75,7 @@ const INSTITUTIONS_TOP_MEAN = `Top-${TOP_N.find(([root]) => root === 'institutio
 test(`ranks the whole cohort from the picker and pages past the first ${TABLE_PAGE_SIZE}`, async ({
 	page
 }) => {
-	await page.goto('/institutions/table');
-	await page.waitForSelector('tbody tr');
+	await openTable(page, '/institutions/table');
 	let r = await ranks(page);
 	expect(r.length).toBe(TABLE_PAGE_SIZE);
 	expect(r[0]).toBe(1);
@@ -114,8 +116,7 @@ test(`ranks the whole cohort from the picker and pages past the first ${TABLE_PA
 });
 
 test('a header click sorts the loaded rows only and leaves the ranking alone', async ({ page }) => {
-	await page.goto('/institutions/table');
-	await page.waitForSelector('tbody tr');
+	await openTable(page, '/institutions/table');
 	const before = await ranks(page);
 	await page.locator('thead th', { hasText: /^Papers/ }).click();
 	expect(nonIncreasing(await column(page, 'Papers'))).toBeTruthy();
@@ -128,8 +129,7 @@ test('a header click sorts the loaded rows only and leaves the ranking alone', a
 });
 
 test('a field ranking brings its family of columns and the standing', async ({ page }) => {
-	await page.goto('/institutions/table');
-	await page.waitForSelector('tbody tr');
+	await openTable(page, '/institutions/table');
 	await page.getByLabel('Rank', { exact: true }).selectOption('field_score');
 	const field = page.getByLabel('Field', { exact: true });
 	const names = (await field.locator('option').allTextContents()).slice(1).map((s) => s.trim());
@@ -160,8 +160,7 @@ test('a field ranking brings its family of columns and the standing', async ({ p
 });
 
 test('narrows the cohort by a country and by a numeric clause', async ({ page }) => {
-	await page.goto('/institutions/table');
-	await page.waitForSelector('tbody tr');
+	await openTable(page, '/institutions/table');
 	const all = await total(page);
 	await narrow(page, 'country', 'eq', { label: 'Hungary' });
 	await page.waitForURL(/where=country/);
@@ -197,10 +196,10 @@ test('narrows the cohort by a country and by a numeric clause', async ({ page })
 test('an expression the chips cannot show is edited as text, a bad one is refused', async ({
 	page
 }) => {
-	await page.goto(
+	await openTable(
+		page,
 		'/institutions/table?where=country%3Dhun%20and%20not%20(city%3Dbudapest%20or%20papers%3C10)'
 	);
-	await page.waitForSelector('tbody tr');
 	const box = page.getByLabel('Narrowing expression');
 	await expect(box).toHaveValue('country=hun and not (city=budapest or papers<10)');
 	await expect(page.locator('.chip')).toHaveCount(0);
@@ -212,8 +211,7 @@ test('an expression the chips cannot show is edited as text, a bad one is refuse
 });
 
 test('ranks authors by a field score', async ({ page }) => {
-	await page.goto('/authors/table');
-	await page.waitForSelector('tbody tr');
+	await openTable(page, '/authors/table');
 	await page.getByLabel('Rank', { exact: true }).selectOption('field_score');
 	const field = page.getByLabel('Field', { exact: true });
 	const option = field.locator('option').nth(1);
@@ -234,8 +232,7 @@ test('ranks authors by a field score', async ({ page }) => {
 });
 
 test('a pinned entity stays on the table through every ranking', async ({ page }) => {
-	await page.goto('/institutions/table');
-	await page.waitForSelector('tbody tr');
+	await openTable(page, '/institutions/table');
 	const name = (await page.locator('tbody td.col-name a').nth(30).textContent())!.trim();
 	await page.getByPlaceholder(/^Pin /).fill(name);
 	await page.locator('.ps-results button').first().click();
@@ -266,8 +263,7 @@ test('a page-local column costs one call, shows its cells pending and never reor
 		await new Promise((r) => setTimeout(r, 1200));
 		await route.continue();
 	});
-	await page.goto('/institutions/table');
-	await page.waitForSelector('tbody tr');
+	await openTable(page, '/institutions/table');
 	const before = await ranks(page);
 
 	await page.getByLabel('Add', { exact: true }).selectOption('window_papers');

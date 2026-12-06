@@ -1,5 +1,5 @@
 import { test, expect } from './coverage/fixtures';
-import { sitemapEntityUrls } from './helpers';
+import { openPage, sitemapEntityUrls } from './helpers';
 
 // The InfoTip ("what is this?") tooltips flip above their trigger by default. The sticky #site-header
 // occludes the top of the viewport, so a near-top trigger (the "indexed" link in the hero stat line)
@@ -10,8 +10,7 @@ test('InfoTip clears the sticky header instead of hiding behind it', async ({ br
 
 	const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
 	const page = await context.newPage();
-	await page.goto(url, { waitUntil: 'load' });
-	await page.waitForSelector('#overview h1', { timeout: 20_000 });
+	await openPage(page, url, '#overview h1');
 
 	const trigger = page.locator('.info-trigger.inline').first();
 	await trigger.scrollIntoViewIfNeeded();
