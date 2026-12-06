@@ -1678,7 +1678,8 @@ def smoke(live: bool) -> None:
 
     fe = LIVE_DOMAIN if live else ALPHA_DOMAIN
     be = LIVE_BACKEND if live else ALPHA_BACKEND
-    _check_ok(f"https://{fe}/", "frontend root", SMOKE_BOOT_S)
+    auth = None if live else _alpha_auth()
+    _check_ok(f"https://{fe}/", "frontend root", SMOKE_BOOT_S, auth=auth)
     specs_resp = _check_json(f"https://{be}/v1/specs", "specs", SMOKE_BOOT_S)
     documented_release(specs_resp.get("version", ""))
     rt = next(iter(TREE_SPECS["specs"]))
@@ -1694,6 +1695,11 @@ def smoke(live: bool) -> None:
     print(f"smoke checks passed for {fe}")
 
 
+def _alpha_auth() -> tuple[str, str]:
+    user, _, password = os.environ[ALPHA_AUTH_VAR].partition(":")
+    return user, password
+
+
 def _check_ok(
     url: str,
     desc: str,
@@ -1702,12 +1708,15 @@ def _check_ok(
     method: str = "GET",
     json: dict | None = None,
     headers: dict[str, str] | None = None,
+    auth: tuple[str, str] | None = None,
     accept: Callable[[requests.Response], bool] = lambda r: r.ok,
 ) -> requests.Response:
     deadline = time.monotonic() + wait_s
     while True:
         try:
-            r = requests.request(method, url, json=json, headers=headers, timeout=300)
+            r = requests.request(
+                method, url, json=json, headers=headers, auth=auth, timeout=300
+            )
             if accept(r):
                 print(f"smoke: {desc} ok")
                 return r
