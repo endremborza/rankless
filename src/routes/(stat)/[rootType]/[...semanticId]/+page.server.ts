@@ -15,7 +15,7 @@ import { error, redirect } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
 import type * as tt from '$lib/tree-types';
 import * as tf from '$lib/tree-functions';
-import { BE_URL, REL_TYPES, ROOT_TYPES } from '$lib/constants';
+import { BE_URL, REL_TYPES, ROOT_TYPES, TIMELINE_FEATURE_ON } from '$lib/constants';
 import { countedName, pluralize, SEMANTIC_CONF } from '$lib/text-format-util';
 import { getExternalUrl, semIdResolver } from '$lib/route-functions';
 import { LedgerDb } from '$lib/server/db';
@@ -164,11 +164,11 @@ export const load: PageServerLoad = async ({ params, url, locals, fetch }) => {
 	}
 
 	// The backend answers null for a root type without a timeline.
-	const timelinePromise: Promise<TimelineResp | null> = fetch(
-		`${BE_URL}/timeline/${rootType}/${tf.encodeSemanticId(semanticId)}`
-	)
-		.then((r) => (r.ok ? r.json() : null))
-		.catch(() => null);
+	const timelinePromise: Promise<TimelineResp | null> = TIMELINE_FEATURE_ON
+		? fetch(`${BE_URL}/timeline/${rootType}/${tf.encodeSemanticId(semanticId)}`)
+				.then((r) => (r.ok ? r.json() : null))
+				.catch(() => null)
+		: Promise.resolve(null);
 	const [peersData, ladder, timeline] = await Promise.all([
 		peersPromise,
 		ladderPromise,

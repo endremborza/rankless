@@ -5,10 +5,12 @@ import { MAX_SLICE, PORT } from '$lib/wire/rankless_server/consts';
 
 export const APP_NAME = 'Rankless';
 
-// Feature switches: `dev` keeps a feature dev-only, `true` releases it. A switched-off
-// feature stays reachable at its URLs but is linked from nowhere.
+// Feature switches: `dev` keeps a feature dev-only, `dev || onAlpha` shows it on the alpha too,
+// `true` releases it. A switched-off feature stays reachable at its URLs but is linked from nowhere.
+const onAlpha = PUBLIC_ORIGIN.startsWith('https://alpha.');
 export const GAME_FEATURE_ON = dev;
 export const MCP_FEATURE_ON = dev;
+export const TIMELINE_FEATURE_ON = dev || onAlpha;
 
 // Brand proof-points that need no data: the home card shows them after its live /counts figures,
 // and alone when that fetch fails.
