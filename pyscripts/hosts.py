@@ -16,8 +16,9 @@ ALPHA_BACKEND = urlsplit(BACKENDS["alpha"]).netloc
 LIVE_BACKEND = urlsplit(BACKENDS["live"]).netloc
 # The alpha is private: its frontend host asks for this variable's `user:password`.
 ALPHA_AUTH_VAR = "ALPHA_BASIC_AUTH"
-# On a signed-in alpha request, lifts the box-wide limits too (`deploy.render_nginx_conf`).
-LOADTEST_HEADER = "X-Loadtest"
+# The header and value that on a signed-in alpha request lift the box-wide limits too
+# (`deploy.render_nginx_conf`).
+LOADTEST_HEADER = ("X-Loadtest", "1")
 
 
 def alpha_login() -> tuple[str, str]:

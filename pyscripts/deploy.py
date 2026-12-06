@@ -420,18 +420,20 @@ def _private_site_directives(site: PrivateSite) -> tuple[str, str, str]:
     a refused browser shows, and the robots.txt location both its hosts serve. `return`
     runs in the rewrite phase, before auth_basic's access phase, so robots.txt answers
     without credentials; the limits run before it too, so they match the whole header
-    rather than trust the user name in it."""
-    signed_in = f"Basic {base64.b64encode(site.login.encode()).decode()}"
-    load_test = "$http_" + LOADTEST_HEADER.lower().replace("-", "_")
+    rather than trust the user name in it. They match it as a regex, since a plain map
+    key ignores case and is capped in length by `map_hash_bucket_size`."""
+    signed_in = f"Basic {re.escape(base64.b64encode(site.login.encode()).decode())}"
+    header, value = LOADTEST_HEADER
+    load_test = "$http_" + header.lower().replace("-", "_")
     maps = f"""
 map $http_authorization $login_limit_key {{
     default $binary_remote_addr;
-    "{signed_in}" "";
+    "~^{signed_in}$" "";
 }}
 
 map "{load_test} $http_authorization" $login_skip_cache {{
     default 0;
-    "1 {signed_in}" 1;
+    "~^{value} {signed_in}$" 1;
 }}
 
 map $login_skip_cache $login_global_key {{

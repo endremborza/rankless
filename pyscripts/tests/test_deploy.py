@@ -1,5 +1,6 @@
 import base64
 import hashlib
+import re
 import sqlite3
 from pathlib import Path
 from types import SimpleNamespace
@@ -199,7 +200,7 @@ def test_private_conf_gates_the_frontend_and_turns_crawlers_away() -> None:
     args = ("server_name www.x;", "server_name api.x;", "www.x", "/c/be", "/c/fe")
     public = deploy.render_nginx_conf(*args)
     assert "auth_basic" not in public and "robots.txt" not in public
-    site = deploy.PrivateSite("alice:s3cret", "10.0.0.1")
+    site = deploy.PrivateSite("alice:s>>>3cret", "10.0.0.1")  # its base64 has a "+"
     conf = deploy.render_nginx_conf(*args, site)
     fe, be = conf.split("server_name api.x;")[0], conf.split("server_name api.x;")[1]
     for line in [
@@ -212,8 +213,13 @@ def test_private_conf_gates_the_frontend_and_turns_crawlers_away() -> None:
     assert "'" not in deploy.ALPHA_NOTE and "$" not in deploy.ALPHA_NOTE
     assert "auth_basic" not in be and "deny all" not in be
     # the whole header lifts the limits, not the unverified user name in it
-    signed_in = "Basic " + base64.b64encode(b"alice:s3cret").decode()
-    assert f'"{signed_in}" "";' in conf and f'"1 {signed_in}" 1;' in conf
+    signed_in = "Basic " + base64.b64encode(site.login.encode()).decode()
+    _, load_test = deploy.LOADTEST_HEADER
+    [visitor] = re.findall(r'"~(.*)" "";', conf)
+    [box] = re.findall(r'"~(.*Basic.*)" 1;', conf)
+    assert re.search(visitor, signed_in) and re.search(box, f"{load_test} {signed_in}")
+    for other in (signed_in.swapcase(), signed_in + "x", "Basic"):
+        assert not re.search(visitor, other)
     assert conf.count("$binary_remote_addr") == 1
     assert "limit_req_zone $login_limit_key zone=pagelimit" in conf
     assert "limit_conn_zone $login_global_key zone=pageload" in conf
