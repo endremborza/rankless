@@ -2,7 +2,7 @@ import { type Page } from '@playwright/test';
 import { XMLParser } from 'fast-xml-parser';
 import { PORT } from '../src/lib/wire/rankless_server/consts';
 import { expect, test } from './coverage/fixtures';
-import { BASE_URL } from './e2e-env';
+import { siteFetch } from './e2e-env';
 export const BE_URL = process.env.BE_URL || `http://127.0.0.1:${PORT}/v1`;
 export const YEAR_SELECT = '#impact select[aria-label="Since year"]';
 export const BREAKDOWN_SELECT = '#impact .sentenceline select';
@@ -12,7 +12,7 @@ const BRANCH_SETTLE_MS = 1000;
 // First `limit` entity pathnames from a type's live sitemap. The e2e specs all need this; the array
 // coercion handles single-entry sitemaps that fast-xml-parser unwraps into an object.
 export async function sitemapEntityUrls(type: string, limit = Infinity): Promise<string[]> {
-	const res = await fetch(`${BASE_URL}/sitemap-entity-${type}-1.xml`);
+	const res = await siteFetch(`/sitemap-entity-${type}-1.xml`);
 	expect(res.ok, `sitemap-entity-${type}-1.xml returned ${res.status}`).toBeTruthy();
 	const entries = new XMLParser().parse(await res.text())?.urlset?.url;
 	const arr = Array.isArray(entries) ? entries : entries ? [entries] : [];

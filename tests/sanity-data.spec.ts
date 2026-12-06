@@ -1,8 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { expect, test } from './coverage/fixtures';
-import { XMLParser } from 'fast-xml-parser';
-import { BASE_URL } from './e2e-env';
+import { test } from './coverage/fixtures';
+import { sitemapEntityUrls } from './helpers';
 
 // Collects structured data from curated + sampled entity pages into logs/sanity_check_data.json.
 // The test itself always passes — the Python analyzer (pyscripts/sanity_check.py) does validation.
@@ -61,26 +60,6 @@ type EntitySnapshot = {
 	aboutText: string;
 	expectedDomain?: string;
 };
-
-async function sitemapUrls(type: string): Promise<string[]> {
-	const res = await fetch(`${BASE_URL}/sitemap-entity-${type}-1.xml`);
-	expect(res.ok, `sitemap-entity-${type}-1.xml returned ${res.status}`).toBeTruthy();
-	// parseTagValue:false keeps <loc> as strings (no numeric coercion); we now scan
-	// the whole sitemap to randomize, so skip any malformed/empty entry defensively.
-	const parsed = new XMLParser({ parseTagValue: false }).parse(await res.text());
-	const entries = parsed?.urlset?.url;
-	const arr = Array.isArray(entries) ? entries : entries ? [entries] : [];
-	const paths: string[] = [];
-	for (const u of arr) {
-		if (typeof u?.loc !== 'string') continue;
-		try {
-			paths.push(new URL(u.loc).pathname);
-		} catch {
-			// skip malformed sitemap entries
-		}
-	}
-	return paths;
-}
 
 async function extractSnapshot(
 	page: import('@playwright/test').Page,
@@ -147,7 +126,7 @@ test('collect entity page data for sanity checking', async ({ page }) => {
 	for (const type of ROOT_TYPES) {
 		const need = Math.max(0, SAMPLE_PER_TYPE - (curatedByType.get(type) ?? 0));
 		if (need === 0) continue;
-		const pool = (await sitemapUrls(type)).filter((u) => !curatedUrls.has(u));
+		const pool = (await sitemapEntityUrls(type)).filter((u) => !curatedUrls.has(u));
 		for (const u of shuffle(pool).slice(0, need)) {
 			curatedUrls.add(u);
 			sampled.push(u);

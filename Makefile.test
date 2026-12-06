@@ -2,15 +2,15 @@
 # file's variables (.env, OA_ROOT, CURDIR, …) and `check` stays the main file's
 # default goal.
 #
-#   Suites      test (= test-rs + test-js), test-rs, test-js, test-ledger, big-test,
-#               test-dev-env, mega_test; fixture-build writes the ledger gate's synthetic snapshot
+#   Suites      test (= test-rs + test-js), test-rs, test-js, test-alpha, test-ledger,
+#               big-test, test-dev-env, mega_test; fixture-build writes the ledger gate's synthetic snapshot
 #   Coverage    coverage (unit), mega_test_with_coverage (integration)
 #   Profiling   profile, heaptrack — built with the `profiling` Cargo profile
 #               (release opt + debug symbols, LTO off; [profile.profiling] in
 #               Cargo.toml), so their binaries land under target/profiling/
 #   Cleanup     clean-profile
 
-.PHONY: test test-rs test-js test-ledger fixture-build big-test test-dev-env mega_test mega_test_with_coverage coverage profile heaptrack clean-profile
+.PHONY: test test-rs test-js test-alpha test-ledger fixture-build big-test test-dev-env mega_test mega_test_with_coverage coverage profile heaptrack clean-profile
 
 # --- Suites -------------------------------------------------------------------
 
@@ -57,6 +57,12 @@ fixture-build:
 test-js:
 	bun run test
 	cat logs/paragraph_texts.txt | xxclip
+
+# The e2e suite on the alpha, signed in with .env's ALPHA_BASIC_AUTH. Few workers: the pages'
+# API calls do not carry the login, so they keep the API's per-visitor limit.
+test-alpha:
+	alpha=$$(uv run python -c 'from pyscripts import hosts; print("E2E_SITE=https://" + hosts.ALPHA_DOMAIN, "BE_URL=" + hosts.BACKENDS["alpha"])') \
+		&& env $$alpha bun run test --workers=2 $(ARGS)
 
 # The one heavy tree test, run in release for realistic timing.
 big-test:

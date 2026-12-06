@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { join } from 'path';
 import { TREE_SPECS } from '../src/lib/wire/rankless_server/responses';
 import { expect, test } from './coverage/fixtures';
-import { BASE_URL } from './e2e-env';
+import { siteFetch } from './e2e-env';
 import { sitemapEntityUrls } from './helpers';
 
 // A page reached by client navigation shows what a fresh load of its URL shows. Each test opens a
@@ -403,7 +403,7 @@ test('hit-paper abstracts load', async ({ page }) => {
 
 // The roots the table page offers, from the links of its root switch.
 async function tableRoots(): Promise<string[]> {
-	const html = await (await fetch(`${BASE_URL}${TABLE_HOME}`)).text();
+	const html = await (await siteFetch(TABLE_HOME)).text();
 	const nav = html.match(/<nav class="root-switch[^"]*"[^>]*>(.*?)<\/nav>/s)?.[1] ?? '';
 	return [...nav.matchAll(/href="([^"]+)"/g)].map(([, href]) => href);
 }
