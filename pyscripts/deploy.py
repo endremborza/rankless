@@ -26,11 +26,14 @@ from mcp_server import BACKENDS
 from pyscripts import gitutil, migration_scripts, muwo, paths, services, userdb
 from pyscripts.fleet import manifest
 from pyscripts.hosts import (
+    ALPHA_AUTH_VAR,
     ALPHA_BACKEND,
     ALPHA_DOMAIN,
     LIVE_BACKEND,
     LIVE_DOMAIN,
+    LOADTEST_HEADER,
     MAIN_DOMAIN,
+    alpha_login,
 )
 from wire.rankless_server.consts import PORT
 from wire.rankless_server.responses import TREE_SPECS
@@ -108,10 +111,21 @@ PAGE_CONN_PER_CLIENT = 8
 PAGE_CONN_TOTAL = 96
 PAGE_READ_TIMEOUT = "30s"
 PAGE_UPSTREAM_TRIES = 2
-# The alpha is private: its frontend host asks for the `user:password` in ALPHA_AUTH_VAR,
-# and both its hosts turn every crawler away in robots.txt.
-ALPHA_AUTH_VAR = "ALPHA_BASIC_AUTH"
 ALPHA_HTPASSWD = "/etc/nginx/alpha.htpasswd"
+# What the alpha shows a browser that does not sign in.
+ALPHA_NOTE = f"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rankless alpha</title>
+</head>
+<body style="font-family: sans-serif; line-height: 1.5; max-width: 32rem; margin: 20vh auto 0; padding: 0 1rem">
+<h1>Rankless alpha</h1>
+<p>This site is for internal testing. The public site is <a href="https://{LIVE_DOMAIN}">{LIVE_DOMAIN}</a>.</p>
+</body>
+</html>
+"""
 
 BE_URL_VAR = "PUBLIC_BACKEND_URL"
 PUB_URL_VAR = "PUBLIC_ORIGIN"
@@ -254,6 +268,15 @@ class BoxSpec:
 
 
 @dataclass(frozen=True)
+class PrivateSite:
+    """`login` is the `user:password` the site asks for, `box_ip` the public address
+    of the box serving it."""
+
+    login: str
+    box_ip: str
+
+
+@dataclass(frozen=True)
 class BoxStep:
     """One idempotent step of the ops definition: `touches` names what it writes
     on the box, `when` gates it on the spec."""
@@ -270,8 +293,7 @@ def render_nginx_conf(
     inst_domain: str,
     be_cache_dir: str,
     fe_cache_dir: str,
-    lt_token: str | None = None,
-    private: bool = False,
+    private: PrivateSite | None = None,
 ) -> str:
     """The site conf: the frontend host behind Cloudflare, the API host DNS-only. No
     block sets an `access_log`, so each inherits ramore's http-level request log
@@ -279,36 +301,20 @@ def render_nginx_conf(
     every per-client zone keys on the visitor rather than the edge. Pages and the API
     get separate per-client budgets, and page renders are capped in flight
     (globally and per client) so a burst is shed with instant 503s instead of
-    queueing into the bun workers and timing out."""
+    queueing into the bun workers and timing out.
+
+    A `private` site's frontend asks for its login, and a signed-in request to either
+    host has no per-client limit. One that also carries `LOADTEST_HEADER` skips the
+    global in-flight cap and the proxy caches, so a load test picks between what live's
+    visitors would get and what the box alone can do."""
     limit_key, global_key = "$binary_remote_addr", "$server_name"
-    bypass_vars, no_cache_line, lt_maps = "$http_upgrade", "", ""
-    if lt_token:
-        # Alpha-only load-test lane (`make capacity`): requests carrying the secret
-        # X-Loadtest token bypass the per-client limits, the in-flight caps and the
-        # proxy caches, so the driver can push full-rate load through the real
-        # serving path and every test request lands in the access log. Cost is a
-        # few O(1) map lookups per request. To remove: unset LOADTEST_TOKEN (or run
-        # on live, where it never renders) and `make sync_nginx_to_alpha`.
-        lt_maps = f"""
-map $http_x_loadtest $lt_limit_key {{
-    default $binary_remote_addr;
-    "{lt_token}" "";
-}}
-
-map $http_x_loadtest $lt_global_key {{
-    default $server_name;
-    "{lt_token}" "";
-}}
-
-map $http_x_loadtest $lt_skip_cache {{
-    default 0;
-    "{lt_token}" 1;
-}}
-"""
-        limit_key, global_key = "$lt_limit_key", "$lt_global_key"
-        bypass_vars = "$http_upgrade $lt_skip_cache"
-        no_cache_line = "\n        proxy_no_cache $lt_skip_cache;"
-    fe_gate, robots = _private_site_directives() if private else ("", "")
+    bypass_vars, no_cache_line = "$http_upgrade", ""
+    login_maps, fe_gate, robots = "", "", ""
+    if private:
+        login_maps, fe_gate, robots = _private_site_directives(private)
+        limit_key, global_key = "$login_limit_key", "$login_global_key"
+        bypass_vars = "$http_upgrade $login_skip_cache"
+        no_cache_line = "\n        proxy_no_cache $login_skip_cache;"
     real_ip = "\n".join(f"set_real_ip_from {r};" for r in CLOUDFLARE_RANGES)
     security_headers = """
     add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
@@ -345,7 +351,7 @@ proxy_cache_path {fe_cache_dir} levels=1:2 keys_zone=fe-cache:50m max_size=10g;
 
 {real_ip}
 real_ip_header CF-Connecting-IP;
-{lt_maps}
+{login_maps}
 limit_req_zone {limit_key} zone=pagelimit:10m rate={PAGE_RATE};
 limit_req_zone {limit_key} zone=apilimit:10m rate={services.API_RATE};
 limit_conn_zone {limit_key} zone=pageconn:10m;
@@ -430,19 +436,49 @@ server {{
 """
 
 
-def _private_site_directives() -> tuple[str, str]:
-    """A private site's frontend gate and the robots.txt location both its hosts
-    serve. `return` runs in the rewrite phase, before auth_basic's access phase,
-    so robots.txt answers without credentials."""
+def _private_site_directives(site: PrivateSite) -> tuple[str, str, str]:
+    """A private site's maps of what its login lifts, its frontend gate with the note
+    a refused browser shows, and the robots.txt location both its hosts serve. `return`
+    runs in the rewrite phase, before auth_basic's access phase, so robots.txt answers
+    without credentials; the limits run before it too, so they match the whole header
+    rather than trust the user name in it."""
+    signed_in = f"Basic {base64.b64encode(site.login.encode()).decode()}"
+    load_test = "$http_" + LOADTEST_HEADER.lower().replace("-", "_")
+    maps = f"""
+map $http_authorization $login_limit_key {{
+    default $binary_remote_addr;
+    "{signed_in}" "";
+}}
+
+map "{load_test} $http_authorization" $login_skip_cache {{
+    default 0;
+    "1 {signed_in}" 1;
+}}
+
+map $login_skip_cache $login_global_key {{
+    default $server_name;
+    1 "";
+}}
+"""
     gate = f"""
+    # The MCP server fetches the cards it makes from this host, so the box's own
+    # address needs no login.
+    satisfy any;
+    allow {site.box_ip};
+    deny all;
     auth_basic "rankless alpha";
-    auth_basic_user_file {ALPHA_HTPASSWD};"""
+    auth_basic_user_file {ALPHA_HTPASSWD};
+    error_page 401 @private;
+    location @private {{
+        default_type text/html;
+        return 401 '{ALPHA_NOTE}';
+    }}"""
     robots = """
     location = /robots.txt {
         default_type text/plain;
         return 200 "User-agent: *\\nDisallow: /\\n";
     }"""
-    return gate, robots
+    return maps, gate, robots
 
 
 def htpasswd_line(credentials: str) -> str:
@@ -803,17 +839,17 @@ class Transper:
         if cert:
             self.get_cert(inst_domain)
         self._add_upstreams_from_conf(self.get_fe_systems()[1])
-        alpha = inst_domain == ALPHA_DOMAIN
-        if alpha:
-            self._send_htpasswd(os.environ[ALPHA_AUTH_VAR])
+        private = None
+        if inst_domain == ALPHA_DOMAIN:
+            private = PrivateSite(os.environ[ALPHA_AUTH_VAR], alpha_ip_alloc().ip)
+            self._send_htpasswd(private.login)
         conf = render_nginx_conf(
             self.get_server_prefix(inst_domain),
             self.get_server_prefix(self.get_backend_domain(inst_domain)),
             inst_domain,
             self.be_cache_dir,
             self.fe_cache_dir,
-            os.environ.get("LOADTEST_TOKEN") if alpha else None,
-            private=alpha,
+            private,
         )
         self._send_nginx_conf(conf, inst_domain)
 
@@ -1285,7 +1321,11 @@ upstream {BE_UPSTREAM} {{
         self.ssh.run(f"sudo rm -f {NGINX_AVDIR}/{slug} {NGINX_ENDIR}/{slug}")
         if conf_txt:
             self.sync_txt(conf_txt, slug, self.inst_home)
-            self.ssh.run(f"sudo mv {self.inst_home}/{slug} {NGINX_AVDIR}/")
+            # a private site's conf carries its login
+            self.ssh.run(
+                f"chmod 640 {self.inst_home}/{slug}"
+                f" && sudo mv {self.inst_home}/{slug} {NGINX_AVDIR}/"
+            )
             self.ssh.run(f"sudo ln -s {NGINX_AVDIR}/{slug} {NGINX_ENDIR}/")
 
 
@@ -1678,7 +1718,7 @@ def smoke(live: bool) -> None:
 
     fe = LIVE_DOMAIN if live else ALPHA_DOMAIN
     be = LIVE_BACKEND if live else ALPHA_BACKEND
-    auth = None if live else _alpha_auth()
+    auth = None if live else alpha_login()
     _check_ok(f"https://{fe}/", "frontend root", SMOKE_BOOT_S, auth=auth)
     specs_resp = _check_json(f"https://{be}/v1/specs", "specs", SMOKE_BOOT_S)
     documented_release(specs_resp.get("version", ""))
@@ -1693,11 +1733,6 @@ def smoke(live: bool) -> None:
     tpr.assert_backend_owns_port()
     print(tpr.get_fe_memory_df().to_string())
     print(f"smoke checks passed for {fe}")
-
-
-def _alpha_auth() -> tuple[str, str]:
-    user, _, password = os.environ[ALPHA_AUTH_VAR].partition(":")
-    return user, password
 
 
 def _check_ok(

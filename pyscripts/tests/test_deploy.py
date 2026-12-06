@@ -174,19 +174,12 @@ def test_nginx_conf_keys_on_the_visitor_and_caps_renders() -> None:
         assert line in conf, line
     assert "access_log" not in conf
     assert "baselimit" not in conf
-    assert "$lt_" not in conf
+    assert "$login_" not in conf
     # hashed assets are cached and never draw on the page budget
     assets = conf[
         conf.index("location ^~ /_app/immutable/ {") : conf.index("location / {")
     ]
     assert "proxy_cache fe-cache;" in assets and "limit_" not in assets
-    # the load-test lane swaps every key for the token maps
-    lt = deploy.render_nginx_conf(
-        "server_name www.x;", "server_name api.x;", "www.x", "/c/be", "/c/fe", "tok"
-    )
-    assert "limit_req_zone $lt_limit_key zone=pagelimit" in lt
-    assert "limit_conn_zone $lt_global_key zone=pageload" in lt
-    assert "proxy_no_cache $lt_skip_cache;" in lt
     # a slow worker is retried, never marked dead; the single backend keeps the default
     assert list(deploy.UpstreamConf([4200, 4201]).fe_servers()) == [
         "server 127.0.0.1:4200 max_fails=0;",
@@ -199,10 +192,25 @@ def test_private_conf_gates_the_frontend_and_turns_crawlers_away() -> None:
     args = ("server_name www.x;", "server_name api.x;", "www.x", "/c/be", "/c/fe")
     public = deploy.render_nginx_conf(*args)
     assert "auth_basic" not in public and "robots.txt" not in public
-    conf = deploy.render_nginx_conf(*args, private=True)
+    site = deploy.PrivateSite("alice:s3cret", "10.0.0.1")
+    conf = deploy.render_nginx_conf(*args, site)
     fe, be = conf.split("server_name api.x;")[0], conf.split("server_name api.x;")[1]
-    assert f"auth_basic_user_file {deploy.ALPHA_HTPASSWD};" in fe
-    assert "auth_basic" not in be
+    for line in [
+        f"auth_basic_user_file {deploy.ALPHA_HTPASSWD};",
+        "allow 10.0.0.1;",
+        f"return 401 '{deploy.ALPHA_NOTE}';",
+    ]:
+        assert line in fe, line
+    assert deploy.LIVE_DOMAIN in deploy.ALPHA_NOTE
+    assert "'" not in deploy.ALPHA_NOTE and "$" not in deploy.ALPHA_NOTE
+    assert "auth_basic" not in be and "deny all" not in be
+    # the whole header lifts the limits, not the unverified user name in it
+    signed_in = "Basic " + base64.b64encode(b"alice:s3cret").decode()
+    assert f'"{signed_in}" "";' in conf and f'"1 {signed_in}" 1;' in conf
+    assert conf.count("$binary_remote_addr") == 1
+    assert "limit_req_zone $login_limit_key zone=pagelimit" in conf
+    assert "limit_conn_zone $login_global_key zone=pageload" in conf
+    assert "proxy_no_cache $login_skip_cache;" in conf
     for block in (fe, be):
         assert 'return 200 "User-agent: *\\nDisallow: /\\n";' in block
 
