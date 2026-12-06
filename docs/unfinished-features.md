@@ -18,6 +18,10 @@ not: no component shows it, and the data path is only partly wired.
 - `DominatedTopic` type in `src/lib/tree-types.ts`
 - `TopicDominatorMarker` (`rankless_rs/src/common.rs`) + `rankless_rs/src/steps/derive_links3/topic_tags.rs`
 
+## Timeline ranks within a country — built, unused
+
+`RankScope::Country` (`rankless_rs/src/timeline.rs`) ranks a timeline's lines among their country's institutions with a page, computed per request (`TimelinePage::cohort`), and the rank view has a caption for it. No series list uses it.
+
 ## City population and role — stored, unread
 
 `a2_init_atts` stores each GeoNames city's population (`city-populations`) and its `CityRole` (`city-roles`, from the feature code, `rankless_rs/src/cities.rs`). Nothing reads either; they are there for a peer distance that weighs place and for city pages.
