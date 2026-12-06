@@ -50,7 +50,8 @@ The report reads the stored peers of a built root and writes nothing, so it scor
 - **ceiling**: what a ranking that fills every slot it can with scored members would reach, so never below the precision; below 1 only for a set of at most `N_PEERS` scored members.
 - **same country**: the share of the scored members' peers in the member's own country, the measure of how far geography decides.
 
-Two limits on reading it:
+Three limits on reading it:
 
 - No set lists its whole type, so a precision is a lower bound and reads against another run's over the same sets, not against 1.
 - A test-set root (`make_test_dataset.py`) is built from the works of a few seed institutions. Every other institution is in it only through the papers it shares with a seed, about a hundredth of its works: its work count is its collaboration with the seeds and its profile is that slice. The table there shows gross effects (geography against field), never whether a weight is right; that takes a full root.
+- It scores the stored peers (`<root>-peers`) alone; no check covers the timeline peers.
