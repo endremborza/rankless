@@ -16,9 +16,13 @@ pub struct SubfieldsCitSubfields {}
 
 pub struct SourcesTopPaperAuthors {}
 
-pub struct SourcesTimeline {}
+pub struct YearsWorldCitations {}
 
 pub struct SourcesRefSubfields {}
+
+pub struct SourcesTimeline {}
+
+pub struct SubfieldsTimeline {}
 
 pub struct InstitutionsTopPaperAuthors {}
 
@@ -141,6 +145,8 @@ pub struct CountriesTopCitingSubfields {}
 pub struct AuthorsRelInsts {}
 
 pub struct CountriesExpectedTotal {}
+
+pub struct CountriesFieldTimeline {}
 
 pub struct InstitutionsPapersYearly {}
 
@@ -268,6 +274,26 @@ impl MarkedAttribute<crate::common::CitingShareMarker>
     for crate::gen::a1_entity_mapping::Subfields
 {
     type AttributeEntity = SubfieldsCitingShare;
+}
+
+impl Entity for YearsWorldCitations {
+    type T = [u32; 77];
+    const N: usize = 1;
+    const NAME: &str = "years-world-citations";
+}
+
+impl MappableEntity for YearsWorldCitations {
+    type KeyType = usize;
+}
+
+impl NamespacedEntity for YearsWorldCitations {
+    const NS: &str = "derive_links2";
+}
+
+impl MarkedAttribute<crate::common::WorldCitationsMarker>
+    for crate::steps::a1_entity_mapping::Years
+{
+    type AttributeEntity = YearsWorldCitations;
 }
 
 impl Entity for WorksCreditEarners {
@@ -997,6 +1023,26 @@ impl MarkedAttribute<crate::common::TimelineMarker> for crate::gen::a1_entity_ma
     type AttributeEntity = CountriesTimeline;
 }
 
+impl Entity for CountriesFieldTimeline {
+    type T = [u32; 77];
+    const N: usize = 59202;
+    const NAME: &str = "countries-field-timeline";
+}
+
+impl MappableEntity for CountriesFieldTimeline {
+    type KeyType = usize;
+}
+
+impl NamespacedEntity for CountriesFieldTimeline {
+    const NS: &str = "derive_links2";
+}
+
+impl MarkedAttribute<crate::common::FieldTimelineMarker>
+    for crate::gen::a1_entity_mapping::Countries
+{
+    type AttributeEntity = CountriesFieldTimeline;
+}
+
 impl Entity for SubfieldsCiteCount {
     type T = u32;
     const N: usize = 254;
@@ -1289,6 +1335,24 @@ impl MarkedAttribute<crate::common::ExpectedTotalMarker>
     for crate::gen::a1_entity_mapping::Subfields
 {
     type AttributeEntity = SubfieldsExpectedTotal;
+}
+
+impl Entity for SubfieldsTimeline {
+    type T = crate::timeline::TimelineRec;
+    const N: usize = 254;
+    const NAME: &str = "subfields-timeline";
+}
+
+impl MappableEntity for SubfieldsTimeline {
+    type KeyType = usize;
+}
+
+impl NamespacedEntity for SubfieldsTimeline {
+    const NS: &str = "derive_links2";
+}
+
+impl MarkedAttribute<crate::common::TimelineMarker> for crate::gen::a1_entity_mapping::Subfields {
+    type AttributeEntity = SubfieldsTimeline;
 }
 
 impl Entity for TopicsCiteCount {

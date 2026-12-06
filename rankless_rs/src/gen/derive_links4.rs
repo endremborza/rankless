@@ -20,15 +20,17 @@ pub struct TopicsHits {}
 
 pub struct AuthorsScoredPaperCount {}
 
+pub struct SubfieldsTimelineHits {}
+
 pub struct SourcesHIndex {}
+
+pub struct InstitutionsHIndexSince {}
 
 pub struct SubfieldsHIndexSince {}
 
-pub struct SubfieldsScoredPaperCount {}
-
 pub struct InstitutionsTimelineHits {}
 
-pub struct InstitutionsHIndexSince {}
+pub struct SubfieldsScoredPaperCount {}
 
 pub struct SourcesTopMeanPaperScore {}
 
@@ -39,6 +41,8 @@ pub struct InstitutionsTimelinePeers {}
 pub struct AuthorsTotalPaperScore {}
 
 pub struct HitPapersPeers {}
+
+pub struct SubfieldsTimelinePeers {}
 
 pub struct CountriesScoredPaperCount {}
 
@@ -217,7 +221,7 @@ impl MarkedAttribute<crate::common::TopMeanPaperScoreMarker>
 }
 
 impl Entity for CountriesTimelinePeers {
-    type T = [u8; 3];
+    type T = [u8; 10];
     const N: usize = 234;
     const NAME: &str = "countries-timeline-peers";
 }
@@ -314,6 +318,46 @@ impl MarkedAttribute<crate::common::HIndexSinceMarker>
     type AttributeEntity = SubfieldsHIndexSince;
 }
 
+impl Entity for SubfieldsTimelinePeers {
+    type T = [u8; 10];
+    const N: usize = 254;
+    const NAME: &str = "subfields-timeline-peers";
+}
+
+impl MappableEntity for SubfieldsTimelinePeers {
+    type KeyType = usize;
+}
+
+impl NamespacedEntity for SubfieldsTimelinePeers {
+    const NS: &str = "derive_links4";
+}
+
+impl MarkedAttribute<crate::common::TimelinePeerMarker>
+    for crate::gen::a1_entity_mapping::Subfields
+{
+    type AttributeEntity = SubfieldsTimelinePeers;
+}
+
+impl Entity for SubfieldsTimelineHits {
+    type T = [u32; 77];
+    const N: usize = 254;
+    const NAME: &str = "subfields-timeline-hits";
+}
+
+impl MappableEntity for SubfieldsTimelineHits {
+    type KeyType = usize;
+}
+
+impl NamespacedEntity for SubfieldsTimelineHits {
+    const NS: &str = "derive_links4";
+}
+
+impl MarkedAttribute<crate::common::TimelineHitsMarker>
+    for crate::gen::a1_entity_mapping::Subfields
+{
+    type AttributeEntity = SubfieldsTimelineHits;
+}
+
 impl Entity for SourcesScoredPaperCount {
     type T = u32;
     const N: usize = 46572;
@@ -391,7 +435,7 @@ impl MarkedAttribute<crate::common::TopMeanPaperScoreMarker>
 }
 
 impl Entity for SourcesTimelinePeers {
-    type T = [u16; 3];
+    type T = [u16; 10];
     const N: usize = 46572;
     const NAME: &str = "sources-timeline-peers";
 }
@@ -545,7 +589,7 @@ impl MarkedAttribute<crate::common::TopMeanPaperScoreMarker>
 }
 
 impl Entity for InstitutionsTimelinePeers {
-    type T = [u16; 3];
+    type T = [u16; 10];
     const N: usize = 31615;
     const NAME: &str = "institutions-timeline-peers";
 }
