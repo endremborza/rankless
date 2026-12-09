@@ -240,7 +240,7 @@
 
 <section>
 <h2>Hard rules</h2>
-<p class="hint">Any of these &rarr; <code class="cls-bot_known">bot_known</code>. Rates over 36,266,055 sessions.</p>
+<p class="hint">Any of these &rarr; <code class="cls-bot_known">bot_known</code>. Rates over 36,685,691 sessions.</p>
 <ul class="rules">
   <li>
     <code>empty_ua</code> &mdash; User-Agent header missing or empty.
@@ -248,7 +248,7 @@
   </li>
   <li>
     <code>bot_ua</code> &mdash; User-Agent matches a known bot/crawler/script family.
-      <span class="rate">2.18%</span>
+      <span class="rate">2.16%</span>
   </li>
   <li>
     <code>robots_or_sitemap</code> &mdash; Hit a bot-only route: /robots.txt, /sitemap*.xml.
@@ -292,7 +292,7 @@
       </td>
       <td><code>search_used</code></td>
       <td>Used the search route with a non-empty query parameter.</td>
-      <td>0.91%</td>
+      <td>0.90%</td>
     </tr>
     <tr>
       <td class="pos">
@@ -300,7 +300,7 @@
       </td>
       <td><code>browser_ua</code></td>
       <td>User-Agent looks like a real browser (`Mozilla` + Chrome/Safari/Firefox/etc.).</td>
-      <td>98.57%</td>
+      <td>98.58%</td>
     </tr>
     <tr>
       <td class="pos">
@@ -316,7 +316,7 @@
       </td>
       <td><code>www_no_api</code></td>
       <td>The session made no request to an API route.</td>
-      <td>92.56%</td>
+      <td>92.63%</td>
     </tr>
   </tbody>
 </table>
@@ -328,14 +328,14 @@
   Sessions that reached soft scoring (no hard or human rule fired). Dotted lines mark the
   <code class="cls-human_likely">human_likely</code> / <code class="cls-bot_likely">bot_likely</code> thresholds.
 </p>
-<div id="score-dist" style="height:260px"></div><script>Plotly.newPlot("score-dist", {"data": [{"x": [-2, -1, 0, 1, 2, 3, 4], "y": [80654, 32551444, 2358, 2475332, 268424, 16093, 46616], "type": "bar", "marker": {"color": "#89b4fa"}, "name": "sessions"}], "layout": {"margin": {"l": 40, "r": 20, "t": 30, "b": 40}, "paper_bgcolor": "rgba(0,0,0,0)", "plot_bgcolor": "rgba(0,0,0,0)", "font": {"color": "#cdd6f4", "size": 12}, "xaxis": {"title": "soft score", "dtick": 1}, "yaxis": {"title": "sessions"}, "shapes": [{"type": "line", "y0": 0, "y1": 1, "yref": "paper", "x0": 2.5, "x1": 2.5, "line": {"color": "#a6e3a1", "dash": "dot", "width": 1.5}}, {"type": "line", "y0": 0, "y1": 1, "yref": "paper", "x0": 0.5, "x1": 0.5, "line": {"color": "#f38ba8", "dash": "dot", "width": 1.5}}]}, "config": {"displaylogo": false, "responsive": true}});</script>
+<div id="score-dist" style="height:260px"></div><script>Plotly.newPlot("score-dist", {"data": [{"x": [-2, -1, 0, 1, 2, 3, 4], "y": [81110, 32957203, 2379, 2484176, 269164, 16105, 46617], "type": "bar", "marker": {"color": "#89b4fa"}, "name": "sessions"}], "layout": {"margin": {"l": 40, "r": 20, "t": 30, "b": 40}, "paper_bgcolor": "rgba(0,0,0,0)", "plot_bgcolor": "rgba(0,0,0,0)", "font": {"color": "#cdd6f4", "size": 12}, "xaxis": {"title": "soft score", "dtick": 1}, "yaxis": {"title": "sessions"}, "shapes": [{"type": "line", "y0": 0, "y1": 1, "yref": "paper", "x0": 2.5, "x1": 2.5, "line": {"color": "#a6e3a1", "dash": "dot", "width": 1.5}}, {"type": "line", "y0": 0, "y1": 1, "yref": "paper", "x0": 0.5, "x1": 0.5, "line": {"color": "#f38ba8", "dash": "dot", "width": 1.5}}]}, "config": {"displaylogo": false, "responsive": true}});</script>
 </section>
 
 </main>
 <footer>
-  <span>Rendered 2026-12-09T11:10:41+00:00</span>
-  <span>Last pull: 2026-12-09T11:10:41+00:00</span>
-  <span>Last event: 2026-12-09 11:10:05.164000+00:00</span>
+  <span>Rendered 2026-12-09T15:10:42+00:00</span>
+  <span>Last pull: 2026-12-09T15:10:42+00:00</span>
+  <span>Last event: 2026-12-09 15:10:04.960000+00:00</span>
 </footer>
 </body>
 </html>
