@@ -8,6 +8,8 @@
 5074445473 Dominik Florian Stangler
 5031067921 David Vega-Morales
 5047410653 Fabrizio Mascia
+5069905278 César Daniel Fosco
+5048695799 C.D. Fosco
 
 # Not people: OpenAlex credits the country itself — or the UN — for its constitutions,
 # legal codes, development plans and UN documents. The name alone does not identify one,
