@@ -240,7 +240,7 @@
 
 <section>
 <h2>Hard rules</h2>
-<p class="hint">Any of these &rarr; <code class="cls-bot_known">bot_known</code>. Rates over 43,887,220 sessions.</p>
+<p class="hint">Any of these &rarr; <code class="cls-bot_known">bot_known</code>. Rates over 44,151,609 sessions.</p>
 <ul class="rules">
   <li>
     <code>empty_ua</code> &mdash; User-Agent header missing or empty.
@@ -268,7 +268,7 @@
 <ul class="rules">
   <li>
     <code>navigated</code> &mdash; A browser User-Agent fetched SvelteKit __data.json (an in-app navigation or a hover prefetch) in a session of at most 300 requests.
-      <span class="rate">0.04%</span>
+      <span class="rate">0.03%</span>
   </li>
 </ul>
 
@@ -308,7 +308,7 @@
       </td>
       <td><code>external_referrer</code></td>
       <td>At least one request carries a Referer from outside the app&#39;s own hosts.</td>
-      <td>1.39%</td>
+      <td>1.38%</td>
     </tr>
     <tr>
       <td class="neg">
@@ -316,7 +316,7 @@
       </td>
       <td><code>www_no_api</code></td>
       <td>The session made no request to an API route.</td>
-      <td>84.84%</td>
+      <td>84.77%</td>
     </tr>
   </tbody>
 </table>
@@ -328,14 +328,14 @@
   Sessions that reached soft scoring (no hard or human rule fired). Dotted lines mark the
   <code class="cls-human_likely">human_likely</code> / <code class="cls-bot_likely">bot_likely</code> thresholds.
 </p>
-<div id="score-dist" style="height:260px"></div><script>Plotly.newPlot("score-dist", {"data": [{"x": [-2, -1, 0, 1, 2, 3, 4], "y": [57116, 35946233, 3689, 6812390, 241479, 16252, 46604], "type": "bar", "marker": {"color": "#89b4fa"}, "name": "sessions"}], "layout": {"margin": {"l": 40, "r": 20, "t": 30, "b": 40}, "paper_bgcolor": "rgba(0,0,0,0)", "plot_bgcolor": "rgba(0,0,0,0)", "font": {"color": "#cdd6f4", "size": 12}, "xaxis": {"title": "soft score", "dtick": 1}, "yaxis": {"title": "sessions"}, "shapes": [{"type": "line", "y0": 0, "y1": 1, "yref": "paper", "x0": 2.5, "x1": 2.5, "line": {"color": "#a6e3a1", "dash": "dot", "width": 1.5}}, {"type": "line", "y0": 0, "y1": 1, "yref": "paper", "x0": 0.5, "x1": 0.5, "line": {"color": "#f38ba8", "dash": "dot", "width": 1.5}}]}, "config": {"displaylogo": false, "responsive": true}});</script>
+<div id="score-dist" style="height:260px"></div><script>Plotly.newPlot("score-dist", {"data": [{"x": [-2, -1, 0, 1, 2, 3, 4], "y": [57388, 36134972, 3747, 6882719, 242306, 16259, 46605], "type": "bar", "marker": {"color": "#89b4fa"}, "name": "sessions"}], "layout": {"margin": {"l": 40, "r": 20, "t": 30, "b": 40}, "paper_bgcolor": "rgba(0,0,0,0)", "plot_bgcolor": "rgba(0,0,0,0)", "font": {"color": "#cdd6f4", "size": 12}, "xaxis": {"title": "soft score", "dtick": 1}, "yaxis": {"title": "sessions"}, "shapes": [{"type": "line", "y0": 0, "y1": 1, "yref": "paper", "x0": 2.5, "x1": 2.5, "line": {"color": "#a6e3a1", "dash": "dot", "width": 1.5}}, {"type": "line", "y0": 0, "y1": 1, "yref": "paper", "x0": 0.5, "x1": 0.5, "line": {"color": "#f38ba8", "dash": "dot", "width": 1.5}}]}, "config": {"displaylogo": false, "responsive": true}});</script>
 </section>
 
 </main>
 <footer>
-  <span>Rendered 2026-12-23T11:10:37+00:00</span>
-  <span>Last pull: 2026-12-23T11:10:37+00:00</span>
-  <span>Last event: 2026-12-23 11:10:05.056000+00:00</span>
+  <span>Rendered 2026-12-23T15:10:55+00:00</span>
+  <span>Last pull: 2026-12-23T15:10:55+00:00</span>
+  <span>Last event: 2026-12-23 15:10:05.195000+00:00</span>
 </footer>
 </body>
 </html>
